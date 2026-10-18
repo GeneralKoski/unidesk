@@ -2,11 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Card, Empty, Space, Spin, Tag, Typography } from "antd";
-import { CalendarOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Empty, Space, Spin, Tag, Tooltip, Typography } from "antd";
+import { CalendarOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import type { RigaDaSostenere, TrattoCarriera } from "@unidesk/core";
 import { getJSON } from "@/lib/api";
 import SortableGrid from "@/lib/SortableGrid";
+
+// Card nascoste (es. prova finale, tirocinio: si convalidano, non hanno appelli).
+// Per farle ricomparire si svuota la chiave in localStorage.
+const HIDDEN_KEY = "unidesk:hidden:esami";
+
+function readHidden(): string[] {
+  try {
+    const raw = window.localStorage.getItem(HIDDEN_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function EsamiPage() {
   const router = useRouter();
@@ -14,6 +27,19 @@ export default function EsamiPage() {
   const [righe, setRighe] = useState<RigaDaSostenere[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hidden, setHidden] = useState<string[]>([]);
+
+  useEffect(() => {
+    setHidden(readHidden());
+  }, []);
+
+  const hide = (id: string) => {
+    const next = [...hidden, id];
+    setHidden(next);
+    try {
+      window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {}
+  };
 
   useEffect(() => {
     (async () => {
@@ -47,7 +73,11 @@ export default function EsamiPage() {
     );
   }
 
-  if (righe.length === 0)
+  const visibili = righe.filter(
+    (r) => !hidden.includes(String(r.chiaveADContestualizzata.adId)),
+  );
+
+  if (visibili.length === 0)
     return <Empty description="Nessun esame da sostenere" />;
 
   const statoTag = (r: RigaDaSostenere) =>
@@ -68,7 +98,7 @@ export default function EsamiPage() {
     <div>
       <Typography.Title level={3}>Esami da sostenere</Typography.Title>
       <SortableGrid
-        items={righe}
+        items={visibili}
         getId={(r) => String(r.chiaveADContestualizzata.adId)}
         storageKey="unidesk:order:esami"
         renderItem={(r) => {
@@ -85,6 +115,20 @@ export default function EsamiPage() {
               hoverable
               onClick={() => router.push(`/esami/${k.adId}?${q.toString()}`)}
               style={{ height: "100%" }}
+              extra={
+                <Tooltip title="Nascondi">
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label="Nascondi"
+                    icon={<EyeInvisibleOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      hide(String(k.adId));
+                    }}
+                  />
+                </Tooltip>
+              }
               title={
                 <Space>
                   <CalendarOutlined style={{ color: "#1677ff" }} />
