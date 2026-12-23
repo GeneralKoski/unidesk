@@ -8,27 +8,41 @@ import {
   App,
   Button,
   Empty,
-  Grid,
-  List,
   Popconfirm,
-  Space,
   Spin,
-  Table,
-  Tag,
   Tooltip,
   Typography,
 } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import type { AppelloConStato } from "@unidesk/core";
 import { notifyUnauthorized } from "@/lib/api";
+import Chip from "@/lib/Chip";
 
 const fmt = (d: string | undefined) => (d ? d.slice(0, 10) : "-");
 
-const { useBreakpoint } = Grid;
+// Le date di Esse3 arrivano come "dd/MM/yyyy".
+function parseData(d: string | undefined): Date | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(d ?? "");
+  return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+}
+
+function traQuanto(data: Date): string {
+  const oggi = new Date();
+  oggi.setHours(0, 0, 0, 0);
+  const giorni = Math.round((data.getTime() - oggi.getTime()) / 86_400_000);
+  if (giorni === 0) return "oggi";
+  if (giorni === 1) return "domani";
+  return `tra ${giorni} giorni`;
+}
+
+function infoIscrizioni(a: AppelloConStato): string {
+  if (a.iscrizioni === "aperta") return `Iscrizioni aperte fino al ${fmt(a.dataFineIscr)}`;
+  if (a.iscrizioni === "futura")
+    return `Iscrizioni dal ${fmt(a.dataInizioIscr)} al ${fmt(a.dataFineIscr)}`;
+  return `Iscrizioni chiuse il ${fmt(a.dataFineIscr)}`;
+}
 
 export default function EsameDettaglioPage() {
-  const screens = useBreakpoint();
-  const isMobile = !screens.md;
   const { adId } = useParams<{ adId: string }>();
   const sp = useSearchParams();
   const matId = sp.get("matId");
@@ -110,76 +124,51 @@ export default function EsameDettaglioPage() {
   };
 
   const renderAzione = (a: AppelloConStato) => {
+    const quando = `Appello del ${fmt(a.dataInizioApp)}`;
     if (a.prenotato) {
-      return (
-        <Space>
-          <Tag color="green">Prenotato</Tag>
-          {a.disiscrivibile ? (
-            <Popconfirm
-              title="Disiscriverti da questo appello?"
-              okText="Disiscriviti"
-              okButtonProps={{ danger: true }}
-              cancelText="Annulla"
-              onConfirm={() => act(a, "disiscrivi")}
-            >
-              <Button size="small" danger loading={busy === a.appId}>
-                Disiscriviti
-              </Button>
-            </Popconfirm>
-          ) : (
-            <Tooltip title="Iscrizioni chiuse: non è più possibile disiscriversi. Se necessario, gestisci la prenotazione su Esse3.">
-              <Tag color="default">Disiscrizione chiusa</Tag>
-            </Tooltip>
-          )}
-        </Space>
+      return a.disiscrivibile ? (
+        <Popconfirm
+          title="Disiscriverti da questo appello?"
+          description={quando}
+          okText="Disiscriviti"
+          okButtonProps={{ danger: true }}
+          cancelText="Annulla"
+          onConfirm={() => act(a, "disiscrivi")}
+        >
+          <Button danger loading={busy === a.appId}>
+            Disiscriviti
+          </Button>
+        </Popconfirm>
+      ) : (
+        <Tooltip title="Iscrizioni chiuse: non è più possibile disiscriversi. Se necessario, gestisci la prenotazione su Esse3.">
+          <span>
+            <Chip>Disiscrizione chiusa</Chip>
+          </span>
+        </Tooltip>
       );
     }
     if (a.prenotabile) {
       return (
         <Popconfirm
           title="Confermi la prenotazione a questo appello?"
+          description={quando}
           okText="Prenota"
           cancelText="Annulla"
           onConfirm={() => act(a, "prenota")}
         >
-          <Button size="small" type="primary" loading={busy === a.appId}>
+          <Button type="primary" loading={busy === a.appId}>
             Prenota
           </Button>
         </Popconfirm>
       );
     }
-    if (a.iscrizioni === "futura") {
-      return <Tag color="default">Apre il {fmt(a.dataInizioIscr)}</Tag>;
-    }
-    return <Tag>Prenotazioni chiuse</Tag>;
+    return <Chip>{a.iscrizioni === "futura" ? "Non ancora aperto" : "Prenotazioni chiuse"}</Chip>;
   };
-
-  const columns = [
-    {
-      title: "Data esame",
-      key: "data",
-      render: (_: unknown, a: AppelloConStato) => fmt(a.dataInizioApp),
-    },
-    { title: "Appello", dataIndex: "desApp", key: "desApp" },
-    {
-      title: "Iscrizioni",
-      key: "iscr",
-      render: (_: unknown, a: AppelloConStato) =>
-        `${fmt(a.dataInizioIscr)} - ${fmt(a.dataFineIscr)}`,
-    },
-    { title: "Iscritti", dataIndex: "numIscritti", key: "numIscritti", width: 90 },
-    {
-      title: "Azione",
-      key: "azione",
-      width: 220,
-      render: (_: unknown, a: AppelloConStato) => renderAzione(a),
-    },
-  ];
 
   return (
     <div>
       <Link href="/esami">
-        <Button type="text" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8 }}>
+        <Button type="text" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8, paddingInline: 0 }}>
           Esami
         </Button>
       </Link>
@@ -211,51 +200,40 @@ export default function EsameDettaglioPage() {
         <Empty description="Nessun appello disponibile" />
       )}
       {!error &&
-        appelli &&
-        appelli.length > 0 &&
-        (isMobile ? (
-          <List
-            dataSource={appelli}
-            rowKey="appId"
-            renderItem={(a) => (
-              <List.Item>
-                <div style={{ width: "100%" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "flex-start",
-                      gap: 8,
-                    }}
-                  >
-                    <Typography.Text strong>
-                      {fmt(a.dataInizioApp)}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" style={{ flexShrink: 0 }}>
-                      {a.numIscritti} iscritti
-                    </Typography.Text>
-                  </div>
-                  <Typography.Text type="secondary">{a.desApp}</Typography.Text>
-                  <div style={{ marginTop: 4 }}>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      Iscrizioni: {fmt(a.dataInizioIscr)} - {fmt(a.dataFineIscr)}
-                    </Typography.Text>
-                  </div>
-                  <div style={{ marginTop: 8 }}>{renderAzione(a)}</div>
+        appelli?.map((a) => {
+          const data = parseData(a.dataInizioApp);
+          return (
+            <article key={a.appId} className="u-appello" data-prenotato={a.prenotato}>
+              <div className="u-date">
+                {data ? (
+                  <>
+                    <strong>{data.getDate()}</strong>
+                    <span>{data.toLocaleDateString("it-IT", { month: "short" })}</span>
+                    <small>{data.getFullYear()}</small>
+                  </>
+                ) : (
+                  <span>{fmt(a.dataInizioApp)}</span>
+                )}
+              </div>
+              <div className="u-appello-main">
+                <div className="u-appello-when">
+                  {data && (
+                    <span>
+                      {data.toLocaleDateString("it-IT", { weekday: "long" })}, {traQuanto(data)}
+                    </span>
+                  )}
+                  {a.prenotato && <Chip tone="blue">Prenotato</Chip>}
                 </div>
-              </List.Item>
-            )}
-          />
-        ) : (
-          <Table
-            rowKey="appId"
-            dataSource={appelli}
-            columns={columns}
-            pagination={false}
-            size="small"
-            scroll={{ x: "max-content" }}
-          />
-        ))}
+                <div>{a.desApp}</div>
+                <div className="u-exam-info">
+                  {infoIscrizioni(a)} · {a.numIscritti}{" "}
+                  {a.numIscritti === 1 ? "iscritto" : "iscritti"}
+                </div>
+              </div>
+              <div className="u-appello-action">{renderAzione(a)}</div>
+            </article>
+          );
+        })}
     </div>
   );
 }

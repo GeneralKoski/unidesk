@@ -184,34 +184,43 @@ export class Esse3Client {
   }
 
   // Righe da sostenere arricchite con lo stato prenotazione, per la dashboard.
-  // Le prenotazioni dell'utente portano già data prenotazione (dataIns) ed
-  // esame (dataEsa): nessuna chiamata appelli per le righe già prenotate. Per
-  // le righe solo prenotabili si recupera il primo appello con finestra aperta.
+  // Per le righe prenotate la data è quella dell'appello a cui si è iscritti,
+  // per quelle solo prenotabili è il primo appello con finestra aperta.
   async getDaSostenere(matId: number): Promise<RigaDaSostenere[]> {
     const [{ daFare }, prese] = await Promise.all([
       this.getLibretto(matId),
       this.getPrenotazioni(matId).catch(() => [] as Presa[]),
     ]);
-    const presaByAd = new Map(prese.map((p) => [p.adId, p]));
+    const oggi = startOfTodayUTC();
 
     return Promise.all(
       daFare.map(async (r): Promise<RigaDaSostenere> => {
         const { adId, cdsId } = r.chiaveADContestualizzata;
-        const presa = presaByAd.get(adId);
+        const preseAd = prese.filter((p) => p.adId === adId);
 
         // Sia prenotato sia prenotabile servono la data esame dell'appello.
-        if (r.numPrenotazioni > 0 && presa) {
+        if (r.numPrenotazioni > 0) {
           const appelli = await this.getAppelli(cdsId, adId).catch(
             () => [] as Appello[],
           );
-          const appello = appelli.find((a) => a.appId === presa.appId);
+          // Con più prenotazioni conta la prossima, non una già passata. Se
+          // Esse3 non restituisce la prenotazione la data resta vuota: mostrare
+          // il primo appello aperto farebbe credere di essere iscritti a quello.
+          const conData = preseAd
+            .map((p) => {
+              const data =
+                appelli.find((a) => a.appId === p.appId)?.dataInizioApp ?? p.dataEsa;
+              return { presa: p, data, ms: parseEsse3Date(data ?? undefined) ?? 0 };
+            })
+            .sort((a, b) => a.ms - b.ms);
+          const scelta = conData.find((p) => p.ms >= oggi) ?? conData.at(-1);
           return {
             ...r,
             prenotazione: {
               stato: "prenotato",
               prenotabili: 0,
-              dataPrenotazione: presa.dataIns,
-              dataAppello: appello?.dataInizioApp ?? presa.dataEsa,
+              dataPrenotazione: scelta?.presa.dataIns ?? null,
+              dataAppello: scelta?.data ?? null,
             },
           };
         }

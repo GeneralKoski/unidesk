@@ -1,7 +1,25 @@
 import type { Metadata, Viewport } from "next";
+import { Poppins } from "next/font/google";
+import { ConfigProvider } from "antd";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import AppShell from "./AppShell";
 import ServiceWorker from "./ServiceWorker";
+import "./globals.css";
+
+const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600"] });
+
+const theme = {
+  token: {
+    colorPrimary: "#005eb8",
+    colorLink: "#005eb8",
+    colorTextBase: "#10203a",
+    colorBgLayout: "#f3f5f9",
+    colorTextDescription: "#56647a",
+    fontFamily: poppins.style.fontFamily,
+    fontWeightStrong: 600,
+    borderRadius: 10,
+  },
+};
 
 export const metadata: Metadata = {
   title: "Unidesk",
@@ -18,6 +36,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: "#005eb8",
 };
 
@@ -28,9 +47,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="it">
-      <body style={{ margin: 0 }}>
+      <body className={poppins.className} style={{ margin: 0 }}>
         <AntdRegistry>
-          <AppShell>{children}</AppShell>
+          <ConfigProvider theme={theme}>
+            <AppShell>{children}</AppShell>
+          </ConfigProvider>
         </AntdRegistry>
         <ServiceWorker />
       </body>

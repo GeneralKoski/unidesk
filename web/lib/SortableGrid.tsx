@@ -123,7 +123,7 @@ export default function SortableGrid<T>({
       onDragEnd={handleDragEnd}
     >
       <SortableContext items={ids} strategy={rectSortingStrategy}>
-        <Row gutter={[16, 16]}>
+        <Row gutter={[16, { xs: 8, lg: 16 }]}>
           {ordered.map((it) => (
             <SortableItem key={getId(it)} id={getId(it)} colProps={colProps}>
               {renderItem(it)}

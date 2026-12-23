@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { Alert, Button, Card, Empty, List, Spin, Tag, Typography } from "antd";
+import { Alert, Button, Card, Empty, Spin, Typography } from "antd";
 import {
   ArrowLeftOutlined,
   DownOutlined,
-  FileOutlined,
-  FolderOutlined,
-  LinkOutlined,
+  ExportOutlined,
   RightOutlined,
 } from "@ant-design/icons";
 import type { Module, Section } from "@unidesk/core";
 import { getJSON } from "@/lib/api";
+import Chip from "@/lib/Chip";
+import { MaterialeRiga, tipoAttivita, tipoFile } from "@/lib/Materiale";
 
 // Ogni chiamata porta con se' l'istanza Elly del corso: gli id e gli URL dei
 // moduli sono per-istanza, e senza "base" si finirebbe a chiedere all'anno
@@ -32,6 +32,7 @@ function FolderItem({ m, base }: { m: Module; base: string }) {
     setOpen((o) => !o);
     if (files || !m.url) return;
     setLoading(true);
+    setError(null);
     try {
       setFiles(
         await getJSON(
@@ -46,45 +47,54 @@ function FolderItem({ m, base }: { m: Module; base: string }) {
   };
 
   return (
-    <div style={{ width: "100%" }}>
-      <a onClick={toggle} style={{ cursor: "pointer" }}>
-        <FolderOutlined /> {m.name} {open ? <DownOutlined /> : <RightOutlined />}
-      </a>
-      {open &&
-        (loading ? (
-          <Spin size="small" style={{ marginInlineStart: 24 }} />
-        ) : error ? (
-          <Alert type="error" showIcon message={error} style={{ marginTop: 8 }} />
-        ) : (
-          <List
-            size="small"
-            dataSource={files ?? []}
-            locale={{ emptyText: "Cartella vuota" }}
-            style={{ marginInlineStart: 24 }}
-            renderItem={(f) => (
-              <List.Item>
-                <a href={fileHref(f.url, base)} target="_blank" rel="noreferrer">
-                  <FileOutlined /> {f.name}
-                </a>
-              </List.Item>
-            )}
-          />
-        ))}
+    <div className="u-folder">
+      <button type="button" className="u-exam" aria-expanded={open} onClick={toggle}>
+        <MaterialeRiga
+          nome={m.name}
+          tipo={tipoAttivita("folder")}
+          azione={open ? <DownOutlined /> : <RightOutlined />}
+        />
+      </button>
+      {open && (
+        <div className="u-folder-files">
+          {loading && <Spin size="small" style={{ margin: 12 }} />}
+          {error && <Alert type="error" showIcon message={error} />}
+          {files?.length === 0 && <div className="u-exam-info">Cartella vuota</div>}
+          {files?.map((f) => (
+            <a
+              key={f.url}
+              className="u-exam"
+              href={fileHref(f.url, base)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MaterialeRiga nome={f.name} tipo={tipoFile(f.name)} />
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 function ModuleItem({ m, base }: { m: Module; base: string }) {
   if (m.modname === "folder") return <FolderItem m={m} base={base} />;
-  const icon = m.modname === "resource" ? <FileOutlined /> : <LinkOutlined />;
-  if (m.url) {
-    return (
-      <a href={fileHref(m.url, base, m.modname)} target="_blank" rel="noreferrer">
-        {icon} {m.name}
-      </a>
-    );
-  }
-  return <span>{m.name}</span>;
+  if (!m.url) return <div className="u-file-text">{m.name}</div>;
+  const isFile = m.modname === "resource";
+  return (
+    <a
+      className="u-exam"
+      href={fileHref(m.url, base, m.modname)}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <MaterialeRiga
+        nome={m.name}
+        tipo={isFile ? tipoFile(m.filename ?? m.name, m.mimetype) : tipoAttivita(m.modname)}
+        azione={!isFile && <ExportOutlined />}
+      />
+    </a>
+  );
 }
 
 export default function CorsoDettaglioPage() {
@@ -105,7 +115,7 @@ export default function CorsoDettaglioPage() {
   return (
     <div>
       <Link href="/corsi">
-        <Button type="text" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8 }}>
+        <Button type="text" icon={<ArrowLeftOutlined />} style={{ marginBottom: 8, paddingInline: 0 }}>
           Corsi
         </Button>
       </Link>
@@ -122,21 +132,13 @@ export default function CorsoDettaglioPage() {
         sections?.map((s) => (
           <Card
             key={s.id}
-            type="inner"
-            size="small"
             title={s.name || `Sezione ${s.section}`}
-            style={{ marginBottom: 12 }}
+            extra={<Chip>{s.modules.length}</Chip>}
+            style={{ marginBottom: 16 }}
           >
-            <List
-              size="small"
-              dataSource={s.modules}
-              renderItem={(m) => (
-                <List.Item>
-                  <ModuleItem m={m} base={base} />
-                  <Tag style={{ marginLeft: "auto" }}>{m.modname}</Tag>
-                </List.Item>
-              )}
-            />
+            {s.modules.map((m) => (
+              <ModuleItem key={m.id} m={m} base={base} />
+            ))}
           </Card>
         ))}
     </div>

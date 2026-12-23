@@ -1,26 +1,24 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Alert,
   Button,
   Card,
   Col,
   Divider,
+  Empty,
   Dropdown,
   Grid,
   Input,
-  List,
-  Radio,
   Row,
   Segmented,
   Select,
+  Slider,
   Space,
   Spin,
   Statistic,
-  Table,
-  Tag,
   Timeline,
   Tooltip,
   Typography,
@@ -31,6 +29,7 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   CalculatorOutlined,
+  CheckOutlined,
   DeleteOutlined,
   DownloadOutlined,
   FileExcelOutlined,
@@ -38,6 +37,7 @@ import {
   LineOutlined,
   PlusOutlined,
   PrinterOutlined,
+  RightOutlined,
 } from "@ant-design/icons";
 import type {
   Libretto,
@@ -46,6 +46,7 @@ import type {
   TrattoCarriera,
 } from "@unidesk/core";
 import { getJSON } from "@/lib/api";
+import Chip, { StatoChip } from "@/lib/Chip";
 
 function carrieraLabel(t: TrattoCarriera): string {
   return `${t.cdsDes} - ${t.staStuDes}`;
@@ -53,10 +54,11 @@ function carrieraLabel(t: TrattoCarriera): string {
 
 const { useBreakpoint } = Grid;
 
+const VOTI = [...Array.from({ length: 13 }, (_, i) => String(18 + i)), "30L", "Idoneo"];
+
 export default function CarrieraPage() {
-  const router = useRouter();
   const screens = useBreakpoint();
-  const isMobile = !screens.md;
+  const isMobile = !screens.lg;
   const [carriere, setCarriere] = useState<TrattoCarriera[]>([]);
   const [matId, setMatId] = useState<number | null>(null);
   const [libretto, setLibretto] = useState<Libretto | null>(null);
@@ -78,10 +80,8 @@ export default function CarrieraPage() {
   const [targetGraduationScore, setTargetGraduationScore] = useState<number>(110);
   const [bonusInCorso, setBonusInCorso] = useState<number>(0);
   const [bonusTesi, setBonusTesi] = useState<number>(0);
-  const [newExamName, setNewExamName] = useState("");
-  const [newExamCFU, setNewExamCFU] = useState<number | "">("");
-  const [newExamGrade, setNewExamGrade] = useState<number | null | "">("");
-  const [newExamLode, setNewExamLode] = useState(false);
+  const [newExamName, setNewExamName] = useState<string | null>(null);
+  const [newExamGrade, setNewExamGrade] = useState<string | null>(null);
 
   // Carica le carriere una volta e seleziona di default quella attiva
   // (staStuCod "A"); se nessuna è attiva, ripiega sulla prima.
@@ -328,21 +328,23 @@ export default function CarrieraPage() {
 
   const sel = carriere.find((t) => t.matId === matId);
   const s = libretto?.stats;
+  const totEsami = (s?.esamiSuperati ?? 0) + (s?.esamiDaFare ?? 0);
 
   const handleAddMockExam = () => {
-    if (newExamCFU === "") return;
-    const newExam = {
-      id: Math.random().toString(36).substring(2, 9),
-      adDes: newExamName.trim() || `Esame Ipotetico ${mockExams.length + 1}`,
-      peso: Number(newExamCFU),
-      voto: newExamGrade === "" ? null : newExamGrade,
-      lode: newExamLode
-    };
-    setMockExams([...mockExams, newExam]);
-    setNewExamName("");
-    setNewExamCFU("");
-    setNewExamGrade("");
-    setNewExamLode(false);
+    const esame = availableDaSostenere.find((d) => d.adDes === newExamName);
+    if (!esame || !newExamGrade) return;
+    setMockExams([
+      ...mockExams,
+      {
+        id: esame.adDes,
+        adDes: esame.adDes,
+        peso: esame.peso,
+        voto: newExamGrade === "Idoneo" ? null : parseInt(newExamGrade, 10),
+        lode: newExamGrade === "30L",
+      },
+    ]);
+    setNewExamName(null);
+    setNewExamGrade(null);
   };
 
   const handleRemoveMockExam = (id: string) => {
@@ -375,6 +377,8 @@ export default function CarrieraPage() {
         esamiSuperati: s?.esamiSuperati ?? 0,
       };
 
+  const deltaMedia = simulatedStats.mediaPonderata - (s?.mediaPonderata ?? 0);
+
   const dsRows: RigaDaSostenere[] =
     daSostenere ??
     ((libretto?.daFare ?? []).map((r) => ({
@@ -391,7 +395,7 @@ export default function CarrieraPage() {
     (ds) => !mockExams.some((me) => me.adDes === ds.adDes)
   );
 
-  const goToEsame = (r: RigaDaSostenere) => {
+  const esameHref = (r: RigaDaSostenere) => {
     const k = r.chiaveADContestualizzata;
     const q = new URLSearchParams({
       matId: String(matId),
@@ -400,104 +404,28 @@ export default function CarrieraPage() {
       stuId: String(r.stuId),
       n: r.adDes,
     });
-    router.push(`/esami/${k.adId}?${q.toString()}`);
+    return `/esami/${k.adId}?${q.toString()}`;
   };
 
-  const tipoTag = (t: string) =>
-    /opzion/i.test(t) ? (
-      <Tag color="purple">A scelta</Tag>
-    ) : (
-      <Tag>Obbligatorio</Tag>
-    );
+  const votoTone = (voto: number | null) =>
+    voto == null ? "purple" : voto >= 28 ? "green" : voto >= 24 ? "blue" : "orange";
 
-  const prenTag = (r: RigaDaSostenere) =>
-    r.numPrenotazioni > 0 ? (
-      <Tag color="blue">Prenotato</Tag>
-    ) : r.prenotazione?.stato === "esterno" ? (
-      <Tag color="orange">Su Esse3</Tag>
-    ) : r.prenotazione?.prenotabili > 0 ? (
-      <Tag color="gold">
-        {r.prenotazione.prenotabili}{" "}
-        {r.prenotazione.prenotabili === 1 ? "prenotabile" : "prenotabili"}
-      </Tag>
-    ) : (
-      <Tag>Nessun appello</Tag>
-    );
+  const votoBox = (voto: number | null, lode?: boolean) => (
+    <div className="u-voto" data-tone={votoTone(voto)}>
+      {voto != null ? (
+        `${voto}${lode ? "L" : ""}`
+      ) : (
+        <span title="Idoneo" aria-label="Idoneo">
+          <CheckOutlined />
+        </span>
+      )}
+    </div>
+  );
 
-  const columns = [
-    { title: "Insegnamento", dataIndex: "adDes", key: "adDes" },
-    { title: "CFU", dataIndex: "peso", key: "peso", width: 70 },
-    {
-      title: "Tipo",
-      dataIndex: "tipoInsDes",
-      key: "tipoInsDes",
-      width: 130,
-      render: (t: string) =>
-        /opzion/i.test(t) ? (
-          <Tag color="purple">A scelta</Tag>
-        ) : (
-          <Tag>Obbligatorio</Tag>
-        ),
-    },
-  ];
-
-  const colSuperate = [
-    ...columns,
-    {
-      title: "Voto",
-      key: "voto",
-      width: 90,
-      render: (_: unknown, r: RigaLibretto) =>
-        r.esito.voto != null ? (
-          <Tag color="green">
-            {r.esito.voto}
-            {r.esito.lode ? "L" : ""}
-          </Tag>
-        ) : (
-          <Tag color="green">Idoneo</Tag>
-        ),
-    },
-    {
-      title: "Data",
-      key: "data",
-      width: 120,
-      render: (_: unknown, r: RigaLibretto) =>
-        r.esito.dataEsa?.slice(0, 10) ?? "-",
-    },
-  ];
-
-  const colDaFare = [
-    ...columns,
-    {
-      title: "Prenotazione",
-      key: "pren",
-      width: 180,
-      render: (_: unknown, r: RigaDaSostenere) =>
-        r.numPrenotazioni > 0 ? (
-          <Tag color="blue">Prenotato</Tag>
-        ) : r.prenotazione?.stato === "esterno" ? (
-          <Tag color="orange">Su Esse3</Tag>
-        ) : r.prenotazione?.prenotabili > 0 ? (
-          <Tag color="gold">
-            {r.prenotazione.prenotabili}{" "}
-            {r.prenotazione.prenotabili === 1 ? "prenotabile" : "prenotabili"}
-          </Tag>
-        ) : (
-          <Tag>Nessun appello</Tag>
-        ),
-    },
-    {
-      title: "Appello",
-      key: "appello",
-      width: 120,
-      render: (_: unknown, r: RigaDaSostenere) =>
-        r.prenotazione?.dataAppello ? (
-          r.prenotazione.dataAppello.slice(0, 10)
-        ) : (
-          <Typography.Text type="secondary">-</Typography.Text>
-        ),
-    },
-  ];
+  const infoEsame = (r: RigaLibretto, data?: string) =>
+    [`${r.peso} CFU`, /opzion/i.test(r.tipoInsDes) && "A scelta", data?.slice(0, 10)]
+      .filter(Boolean)
+      .join(" · ");
 
   // Render grafico SVG dell'andamento della media
   const renderSVGChart = () => {
@@ -512,7 +440,7 @@ export default function CarrieraPage() {
     const paddingX = 45;
     const paddingY = 40; // Spazio per le date sull'asse X
     const chartHeight = 220;
-    const chartWidth = 500;
+    const chartWidth = isMobile ? 340 : 500;
 
     const maxVal = 30;
     const minVal = 18;
@@ -564,11 +492,11 @@ export default function CarrieraPage() {
         <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ width: "100%", height: "auto", display: "block" }}>
           <defs>
             <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1890ff" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#1890ff" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="#005eb8" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#005eb8" stopOpacity="0.0" />
             </linearGradient>
             <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#1890ff" />
+              <stop offset="0%" stopColor="#005eb8" />
               <stop offset="100%" stopColor="#52c41a" />
             </linearGradient>
           </defs>
@@ -668,8 +596,8 @@ export default function CarrieraPage() {
                     cx={pt.x} 
                     cy={pt.y} 
                     r={isSelected ? 6 : 4} 
-                    fill={isSelected ? "#fff" : isPast ? "#1890ff" : "#f0f0f0"} 
-                    stroke={isSelected ? "#1890ff" : isPast ? "#fff" : "#bfbfbf"}
+                    fill={isSelected ? "#fff" : isPast ? "#005eb8" : "#f0f0f0"} 
+                    stroke={isSelected ? "#005eb8" : isPast ? "#fff" : "#bfbfbf"}
                     strokeWidth={isSelected ? 3 : 1.5}
                     style={{ transition: "all 0.2s" }}
                   />
@@ -703,12 +631,12 @@ export default function CarrieraPage() {
     const paddingX = 30;
     const paddingY = 20;
     const chartHeight = 150;
-    const chartWidth = 500;
+    const chartWidth = isMobile ? 340 : 500;
     
     const barWidth = (chartWidth - paddingX - 10) / data.length;
     
     return (
-      <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ width: "100%", height: "auto" }}>
+      <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ display: "block", width: "100%", maxWidth: 720, height: "auto", marginInline: "auto" }}>
         {/* Griglia orizzontale e assi */}
         <line x1={paddingX} y1={chartHeight - paddingY} x2={chartWidth - 10} y2={chartHeight - paddingY} stroke="#bfbfbf" strokeWidth="1" />
         
@@ -727,7 +655,7 @@ export default function CarrieraPage() {
                   y={y}
                   width={w}
                   height={barHeight}
-                  fill={item.grade === "30L" ? "#52c41a" : item.grade === "30" ? "#1890ff" : "#36cfc9"}
+                  fill={parseInt(item.grade, 10) >= 28 ? "#3fa866" : parseInt(item.grade, 10) >= 24 ? "#005eb8" : "#e07b45"}
                   rx="2"
                   style={{ transition: "all 0.3s" }}
                 />
@@ -776,20 +704,21 @@ export default function CarrieraPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           {sel ? sel.cdsDes : "Carriera"}
           {sel && (
-            <Tag
-              color={sel.staStuCod === "A" ? "green" : "default"}
+            <Chip
+              tone={sel.staStuCod === "A" ? "green" : "neutral"}
               style={{ marginLeft: 12 }}
             >
               {sel.staStuDes}
-            </Tag>
+            </Chip>
           )}
         </Typography.Title>
-        <Space size={12} wrap className="no-print">
+        <Space size={12} wrap className="no-print u-controls">
           <Segmented
+            block={isMobile}
             options={[
-              { label: "Dashboard", value: "dashboard", icon: <AppstoreOutlined /> },
-              { label: "Storia", value: "storia", icon: <HistoryOutlined /> },
-              { label: "Simulatore", value: "simulatore", icon: <CalculatorOutlined /> },
+              { label: "Dashboard", value: "dashboard", icon: !isMobile && <AppstoreOutlined /> },
+              { label: "Storia", value: "storia", icon: !isMobile && <HistoryOutlined /> },
+              { label: "Simulatore", value: "simulatore", icon: !isMobile && <CalculatorOutlined /> },
             ]}
             value={viewMode}
             onChange={(val) => {
@@ -801,7 +730,7 @@ export default function CarrieraPage() {
             <Select
               value={matId ?? undefined}
               onChange={setMatId}
-              style={{ width: "100%", minWidth: 200, maxWidth: 320 }}
+              style={{ width: "100%", minWidth: 200, maxWidth: isMobile ? undefined : 320 }}
               options={carriere.map((t) => ({
                 value: t.matId,
                 label: carrieraLabel(t),
@@ -831,284 +760,159 @@ export default function CarrieraPage() {
         />
       )}
 
-      {isSimulatoreActive && (
-        <Alert
-          type="warning"
-          showIcon
-          icon={<CalculatorOutlined />}
-          message={
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <span>
-                <strong>Modalità Simulatore Attiva</strong>: le statistiche includono gli esami simulati inseriti.
-              </span>
-              <Button size="small" onClick={() => setMockExams([])} disabled={mockExams.length === 0}>
-                Svuota simulatore
-              </Button>
-            </div>
-          }
-          style={{ marginBottom: 24 }}
-          className="no-print"
-        />
-      )}
-
-      <Row gutter={[16, 16]} align="stretch" style={{ marginBottom: 24 }}>
-        <Col xs={12} md={6}>
-          <Card 
-            style={{ 
-              height: "100%", 
-              borderColor: isHistoryActive ? "#1890ff" : isSimulatoreActive ? "#722ed1" : undefined, 
-              boxShadow: isHistoryActive ? "0 0 8px rgba(24, 144, 255, 0.15)" : isSimulatoreActive ? "0 0 8px rgba(114, 46, 209, 0.15)" : undefined,
-              transition: "all 0.3s"
-            }}
-          >
-            <Statistic
-              title={
-                <span>
-                  Media ponderata {isSimulatoreActive && <Tag color="purple" style={{ marginLeft: 6 }}>Simulato</Tag>}
-                </span>
-              }
-              value={currentStats.mediaPonderata}
-              precision={2}
+      <section className="u-hero">
+        <div>
+          <div className="u-hero-label">
+            Media ponderata
+            {isSimulatoreActive && (
+              <Chip>
+                {mockExams.length > 0 && s?.mediaPonderata
+                  ? `${deltaMedia >= 0 ? "+" : ""}${deltaMedia.toFixed(2)}`
+                  : "Simulata"}
+              </Chip>
+            )}
+            {isHistoryActive && <Chip>Storico</Chip>}
+          </div>
+          <div className="u-hero-main">{currentStats.mediaPonderata.toFixed(2)}</div>
+        </div>
+        <div className="u-hero-side">
+          <div className="u-hero-label">Voto di partenza</div>
+          <div className="u-hero-value">{currentStats.votoPartenza.toFixed(2)}</div>
+        </div>
+        <div className="u-hero-progress">
+          <div className="u-hero-track">
+            <div
+              style={{
+                width: `${totEsami ? Math.min(100, (currentStats.esamiSuperati / totEsami) * 100) : 0}%`,
+              }}
             />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card 
-            style={{ 
-              height: "100%", 
-              borderColor: isHistoryActive ? "#1890ff" : isSimulatoreActive ? "#722ed1" : undefined,
-              boxShadow: isHistoryActive ? "0 0 8px rgba(24, 144, 255, 0.15)" : isSimulatoreActive ? "0 0 8px rgba(114, 46, 209, 0.15)" : undefined,
-              transition: "all 0.3s"
-            }}
-          >
-            <Statistic
-              title={
-                <span>
-                  Voto di partenza {isSimulatoreActive && <Tag color="purple" style={{ marginLeft: 6 }}>Simulato</Tag>}
-                </span>
-              }
-              value={currentStats.mediaPonderata ? (currentStats.mediaPonderata / 30) * 110 : 0}
-              precision={2}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card 
-            style={{ 
-              height: "100%", 
-              borderColor: isHistoryActive ? "#1890ff" : isSimulatoreActive ? "#722ed1" : undefined,
-              boxShadow: isHistoryActive ? "0 0 8px rgba(24, 144, 255, 0.15)" : isSimulatoreActive ? "0 0 8px rgba(114, 46, 209, 0.15)" : undefined,
-              transition: "all 0.3s"
-            }}
-          >
-            <Statistic 
-              title={
-                <span>
-                  CFU acquisiti {isSimulatoreActive && <Tag color="purple" style={{ marginLeft: 6 }}>Simulato</Tag>}
-                </span>
-              } 
-              value={currentStats.cfuFatti} 
-            />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card 
-            style={{ 
-              height: "100%", 
-              borderColor: isHistoryActive ? "#1890ff" : isSimulatoreActive ? "#722ed1" : undefined,
-              boxShadow: isHistoryActive ? "0 0 8px rgba(24, 144, 255, 0.15)" : isSimulatoreActive ? "0 0 8px rgba(114, 46, 209, 0.15)" : undefined,
-              transition: "all 0.3s"
-            }}
-          >
-            <Statistic
-              title={
-                <span>
-                  Esami superati {isSimulatoreActive && <Tag color="purple" style={{ marginLeft: 6 }}>Simulato</Tag>}
-                </span>
-              }
-              value={currentStats.esamiSuperati}
-              suffix={`/ ${(s?.esamiSuperati ?? 0) + (s?.esamiDaFare ?? 0)}`}
-            />
-          </Card>
-        </Col>
-      </Row>
+          </div>
+          <div className="u-hero-counts">
+            <span>
+              {currentStats.esamiSuperati} di {totEsami} esami superati
+            </span>
+            <span>{currentStats.cfuFatti} CFU</span>
+          </div>
+        </div>
+      </section>
 
       {viewMode === "simulatore" ? (
-        <Row gutter={[24, 24]} className="no-print">
-          {/* Colonna Sinistra: Esami Simulati */}
-          <Col xs={24} lg={12}>
-            <Card title="Simulatore Esami Ipotetici">
-              {/* Form d'inserimento rapido */}
-              <div style={{ marginBottom: 20, padding: 12, background: "#f9f9f9", borderRadius: 8, border: "1px dashed #d9d9d9" }}>
-                <Typography.Text strong style={{ display: "block", marginBottom: 12 }}>
-                  Aggiungi esame ipotetico per simulare la media:
-                </Typography.Text>
-                <Row gutter={[8, 8]} align="middle">
-                  <Col xs={24} sm={10}>
-                    <Select
-                      style={{ width: "100%" }}
-                      placeholder="Seleziona esame da sostenere"
-                      value={newExamName || undefined}
-                      onChange={val => {
-                        const selectedExam = availableDaSostenere.find(x => x.adDes === val);
-                        if (selectedExam) {
-                          setNewExamName(selectedExam.adDes);
-                          setNewExamCFU(selectedExam.peso);
-                        }
-                      }}
-                      options={availableDaSostenere.map(ds => ({
-                        value: ds.adDes,
-                        label: `${ds.adDes} (${ds.peso} CFU)`
-                      }))}
-                    />
-                  </Col>
-                  <Col xs={12} sm={4}>
-                    <Select
-                      style={{ width: "100%" }}
-                      placeholder="CFU"
-                      disabled={true}
-                      value={newExamCFU || undefined}
-                      onChange={val => setNewExamCFU(val)}
-                      options={[3, 6, 9, 12, 15].map(v => ({ value: v, label: `${v} CFU` }))}
-                    />
-                  </Col>
-                  <Col xs={12} sm={6}>
-                    <Select
-                      style={{ width: "100%" }}
-                      placeholder="Voto"
-                      value={newExamGrade === "" ? undefined : newExamGrade}
-                      onChange={val => {
-                        setNewExamGrade(val === undefined ? "" : val);
-                        if (val !== 30) setNewExamLode(false);
-                      }}
-                      options={[
-                        ...Array.from({ length: 13 }, (_, i) => 18 + i).map(v => ({ value: v, label: String(v) })),
-                        { value: null as any, label: "Idoneo" }
-                      ]}
-                    />
-                  </Col>
-                  <Col xs={12} sm={4} style={{ display: 'flex', justifyContent: 'center' }}>
-                    <Radio.Group 
-                      disabled={newExamGrade !== 30}
-                      value={newExamLode ? "L" : ""}
-                      onChange={e => setNewExamLode(e.target.value === "L")}
-                    >
-                      <Radio.Button value="L">Lode</Radio.Button>
-                    </Radio.Group>
-                  </Col>
-                  <Col xs={24} style={{ textAlign: 'right', marginTop: 8 }}>
-                    <Button 
-                      type="primary" 
-                      icon={<PlusOutlined />} 
-                      onClick={handleAddMockExam}
-                      disabled={newExamCFU === ""}
-                    >
-                      Aggiungi Esame
-                    </Button>
-                  </Col>
-                </Row>
-              </div>
+        <div className="u-sim">
+          <Card
+            title="Esami simulati"
+            extra={
+              mockExams.length > 0 && (
+                <Button type="link" size="small" onClick={() => setMockExams([])}>
+                  Svuota
+                </Button>
+              )
+            }
+          >
+            <Select
+              style={{ width: "100%" }}
+              size="large"
+              placeholder="Scegli un esame da sostenere"
+              value={newExamName}
+              onChange={setNewExamName}
+              notFoundContent="Nessun altro esame da simulare"
+              options={availableDaSostenere.map((d) => ({
+                value: d.adDes,
+                label: `${d.adDes} (${d.peso} CFU)`,
+              }))}
+            />
+            <div className="u-field-label">Voto</div>
+            <div className="u-grades">
+              {VOTI.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={newExamGrade === v}
+                  onClick={() => setNewExamGrade(v)}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            <Button
+              type="primary"
+              size="large"
+              block
+              icon={<PlusOutlined />}
+              onClick={handleAddMockExam}
+              disabled={!newExamName || !newExamGrade}
+            >
+              Aggiungi alla simulazione
+            </Button>
 
-              {/* Lista esami simulati */}
-              {mockExams.length === 0 ? (
-                <div style={{ textAlign: "center", color: "rgba(0, 0, 0, 0.45)", padding: "24px 0" }}>
-                  Nessun esame simulato aggiunto. Usa il form sopra per aggiungere esami.
-                </div>
-              ) : (
-                <div style={{ maxHeight: "40vh", overflowY: "auto" }}>
-                  <List
-                    dataSource={mockExams}
-                    renderItem={item => (
-                      <List.Item
-                        actions={[
-                          <Button 
-                            key="delete" 
-                            type="text" 
-                            danger 
-                            icon={<DeleteOutlined />} 
-                            onClick={() => handleRemoveMockExam(item.id)} 
-                          />
-                        ]}
-                      >
-                        <List.Item.Meta
-                          title={item.adDes}
-                          description={
-                            <Space split="•">
-                              <span>{item.peso} CFU</span>
-                              <span>{item.voto !== null ? `${item.voto}${item.lode ? " e Lode" : ""}` : "Idoneo"}</span>
-                            </Space>
-                          }
-                        />
-                      </List.Item>
-                    )}
-                  />
-                </div>
-              )}
-            </Card>
-          </Col>
-
-          {/* Colonna Destra: Proiezioni & Distribuzione */}
-          <Col xs={24} lg={12}>
-            <Row gutter={[16, 16]}>
-              {/* Proiezioni di Laurea */}
-              <Col xs={24}>
-                <Card title="Proiezioni Laurea (CFU Rimanenti)">
-                  <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 16 }}>
-                    <Typography.Text>Voto laurea desiderato:</Typography.Text>
-                    <Select
-                      style={{ width: 100 }}
-                      value={targetGraduationScore}
-                      onChange={val => setTargetGraduationScore(val)}
-                      options={Array.from({ length: 45 }, (_, i) => 66 + i).reverse().map(v => ({ value: v, label: String(v) }))}
+            {mockExams.length > 0 && (
+              <div style={{ marginTop: 16 }}>
+                {mockExams.map((m) => (
+                  <div key={m.id} className="u-exam">
+                    <div className="u-exam-main">
+                      <div className="u-exam-name">{m.adDes}</div>
+                      <div className="u-exam-info">{m.peso} CFU</div>
+                    </div>
+                    {votoBox(m.voto, m.lode)}
+                    <Button
+                      type="text"
+                      aria-label={`Rimuovi ${m.adDes}`}
+                      icon={<DeleteOutlined />}
+                      onClick={() => handleRemoveMockExam(m.id)}
                     />
                   </div>
+                ))}
+              </div>
+            )}
+          </Card>
 
-                  <Row gutter={[8, 8]} style={{ marginBottom: 16 }}>
-                    <Col xs={24} sm={12}>
-                      <Typography.Text style={{ display: "block", marginBottom: 4 }}>Punti laureato in corso:</Typography.Text>
-                      <Select
-                        style={{ width: "100%" }}
-                        value={bonusInCorso}
-                        onChange={val => setBonusInCorso(val)}
-                        options={Array.from({ length: 4 }, (_, i) => ({ value: i, label: `+${i}` }))}
-                      />
-                    </Col>
-                    <Col xs={24} sm={12}>
-                      <Typography.Text style={{ display: "block", marginBottom: 4 }}>Punti valutazione tesi:</Typography.Text>
-                      <Select
-                        style={{ width: "100%" }}
-                        value={bonusTesi}
-                        onChange={val => setBonusTesi(val)}
-                        options={Array.from({ length: 8 }, (_, i) => ({ value: i, label: `+${i}` }))}
-                      />
-                    </Col>
-                  </Row>
-                  
-                  {targetProjections ? (
-                    <Alert
-                      type={targetProjections.achievable ? "success" : "warning"}
-                      showIcon
-                      message="Proiezione per i CFU rimanenti"
-                      description={targetProjections.message}
-                    />
-                  ) : (
-                    <div style={{ color: "rgba(0, 0, 0, 0.45)" }}>Impossibile calcolare la proiezione (nessun CFU rimanente).</div>
+          <Card title="Obiettivo di laurea">
+            <div className="u-target">
+              <span>Voto desiderato</span>
+              <strong>{targetGraduationScore}</strong>
+            </div>
+            <Slider
+              min={66}
+              max={110}
+              value={targetGraduationScore}
+              onChange={setTargetGraduationScore}
+              ariaLabelForHandle="Voto di laurea desiderato"
+            />
+            <div className="u-field-label">Punti per laurea in corso</div>
+            <Segmented
+              block
+              value={bonusInCorso}
+              onChange={setBonusInCorso}
+              options={[0, 1, 2, 3].map((v) => ({ value: v, label: String(v) }))}
+            />
+            <div className="u-field-label">Punti per la tesi</div>
+            <Segmented
+              block
+              value={bonusTesi}
+              onChange={setBonusTesi}
+              options={[0, 1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) }))}
+            />
+            {targetProjections && (
+              <div className="u-result" data-ok={targetProjections.achievable}>
+                {targetProjections.neededAvg != null &&
+                  targetProjections.neededAvg > 18 &&
+                  targetProjections.neededAvg <= 30 && (
+                    <div className="u-result-value">
+                      {targetProjections.neededAvg.toFixed(2)}
+                      <span>media necessaria</span>
+                    </div>
                   )}
-                </Card>
-              </Col>
+                {targetProjections.message}
+              </div>
+            )}
+          </Card>
 
-              {/* Distribuzione Voti */}
-              <Col xs={24}>
-                <Card title="Distribuzione Voti Superati (Reali)">
-                  {renderSVGHistogram()}
-                </Card>
-              </Col>
-            </Row>
-          </Col>
-        </Row>
+          <Card title="Distribuzione dei voti superati" className="u-sim-wide">
+            {renderSVGHistogram()}
+          </Card>
+        </div>
       ) : viewMode === "storia" ? (
         <Row gutter={[24, 24]}>
-          <Col xs={24} lg={10}>
+          <Col xs={{ span: 24, order: 2 }} lg={{ span: 10, order: 1 }}>
             <Card 
               title="Linea Temporale Esami" 
             >
@@ -1117,7 +921,7 @@ export default function CarrieraPage() {
                   Nessun esame superato registrato.
                 </div>
               ) : (
-                <div style={{ maxHeight: "65vh", overflowY: "auto", paddingRight: 8, paddingLeft: 8, paddingTop: 8 }}>
+                <div style={{ maxHeight: isMobile ? undefined : "65vh", overflowY: "auto", paddingRight: 8, paddingLeft: 8, paddingTop: 8 }}>
                   <Timeline
                     mode="left"
                     items={historyStats
@@ -1132,7 +936,7 @@ export default function CarrieraPage() {
                       let color = "#d9d9d9";
                       if (voto !== null) {
                         if (voto >= 28) color = "#52c41a";
-                        else if (voto >= 24) color = "#1890ff";
+                        else if (voto >= 24) color = "#005eb8";
                         else color = "#fa8c16";
                       } else {
                         color = "#722ed1";
@@ -1175,9 +979,9 @@ export default function CarrieraPage() {
                             <Typography.Text strong style={{ color: isSelected ? "#1d39c4" : "inherit" }}>
                               {item.exam.adDes}
                             </Typography.Text>
-                            <Tag color={voto != null ? (voto >= 28 ? "green" : voto >= 24 ? "blue" : "orange") : "purple"}>
+                            <Chip tone={voto != null ? (voto >= 28 ? "green" : voto >= 24 ? "blue" : "orange") : "purple"}>
                               {voto != null ? `${voto}${lode ? "L" : ""}` : "Idoneo"}
-                            </Tag>
+                            </Chip>
                           </div>
                           <div style={{ display: "flex", gap: 12, marginTop: 4, fontSize: 12, color: "rgba(0, 0, 0, 0.45)" }}>
                             <span>{item.exam.peso} CFU</span>
@@ -1198,7 +1002,7 @@ export default function CarrieraPage() {
             </Card>
           </Col>
           
-          <Col xs={24} lg={14}>
+          <Col xs={{ span: 24, order: 1 }} lg={{ span: 14, order: 2 }}>
             <Row gutter={[16, 16]}>
               <Col xs={24}>
                 <Card title="Andamento Media Ponderata">
@@ -1270,106 +1074,51 @@ export default function CarrieraPage() {
           </Col>
         </Row>
       ) : (
-        <>
-          <Card title="Esami superati" style={{ marginBottom: 24 }}>
-            {isMobile ? (
-              <List
-                loading={librettoLoading}
-                dataSource={libretto?.superate ?? []}
-                rowKey={(r) => r.chiaveADContestualizzata.adId}
-                renderItem={(r) => (
-                  <List.Item>
-                    <div style={{ width: "100%" }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "flex-start",
-                          gap: 8,
-                        }}
-                      >
-                        <Typography.Text strong>{r.adDes}</Typography.Text>
-                        <Tag
-                          color="green"
-                          style={{ marginRight: 0, flexShrink: 0 }}
-                        >
-                          {r.esito.voto != null
-                            ? `${r.esito.voto}${r.esito.lode ? "L" : ""}`
-                            : "Idoneo"}
-                        </Tag>
-                      </div>
-                      <Space size={[8, 4]} wrap style={{ marginTop: 6 }}>
-                        <Typography.Text type="secondary">
-                          {r.peso} CFU
-                        </Typography.Text>
-                        {tipoTag(r.tipoInsDes)}
-                        <Typography.Text type="secondary">
-                          {r.esito.dataEsa?.slice(0, 10) ?? "-"}
-                        </Typography.Text>
-                      </Space>
-                    </div>
-                  </List.Item>
-                )}
-              />
-            ) : (
-              <Table
-                rowKey={(r) => r.chiaveADContestualizzata.adId}
-                dataSource={libretto?.superate ?? []}
-                columns={colSuperate}
-                pagination={false}
-                size="small"
-                scroll={{ x: "max-content" }}
-                loading={librettoLoading}
-              />
-            )}
+        <div className="u-home-lists">
+          <Card title="Da sostenere" extra={<Chip>{dsRows.length}</Chip>}>
+            <Spin spinning={librettoLoading || dsLoading}>
+              {dsRows.length === 0 && <Empty description="Nessun esame da sostenere" />}
+              {dsRows.map((r) => (
+                <Link
+                  key={r.chiaveADContestualizzata.adId}
+                  href={esameHref(r)}
+                  className="u-exam"
+                >
+                  <div className="u-exam-main">
+                    <div className="u-exam-name">{r.adDes}</div>
+                    <div className="u-exam-info">{infoEsame(r)}</div>
+                  </div>
+                  <div className="u-exam-side">
+                    <StatoChip riga={r} />
+                    {r.prenotazione?.dataAppello && (
+                      <span className="u-exam-info">
+                        {r.prenotazione.dataAppello.slice(0, 10)}
+                      </span>
+                    )}
+                  </div>
+                  <RightOutlined className="u-exam-arrow" />
+                </Link>
+              ))}
+            </Spin>
           </Card>
 
-          <Card title="Da sostenere">
-            {isMobile ? (
-              <List
-                loading={librettoLoading || dsLoading}
-                dataSource={dsRows}
-                rowKey={(r) => r.chiaveADContestualizzata.adId}
-                renderItem={(r) => (
-                  <List.Item
-                    onClick={() => goToEsame(r)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <div style={{ width: "100%" }}>
-                      <Typography.Text strong>{r.adDes}</Typography.Text>
-                      <Space size={[8, 4]} wrap style={{ marginTop: 6 }}>
-                        <Typography.Text type="secondary">
-                          {r.peso} CFU
-                        </Typography.Text>
-                        {tipoTag(r.tipoInsDes)}
-                        {prenTag(r)}
-                        {r.prenotazione?.dataAppello && (
-                          <Typography.Text type="secondary">
-                            {r.prenotazione.dataAppello.slice(0, 10)}
-                          </Typography.Text>
-                        )}
-                      </Space>
-                    </div>
-                  </List.Item>
-                )}
-              />
-            ) : (
-              <Table
-                rowKey={(r) => r.chiaveADContestualizzata.adId}
-                dataSource={dsRows}
-                columns={colDaFare}
-                pagination={false}
-                size="small"
-                scroll={{ x: "max-content" }}
-                loading={librettoLoading || dsLoading}
-                onRow={(r) => ({
-                  style: { cursor: "pointer" },
-                  onClick: () => goToEsame(r),
-                })}
-              />
-            )}
+          <Card title="Esami superati" extra={<Chip>{libretto?.superate.length ?? 0}</Chip>}>
+            <Spin spinning={librettoLoading}>
+              {libretto?.superate.length === 0 && (
+                <Empty description="Nessun esame superato" />
+              )}
+              {libretto?.superate.map((r) => (
+                <div key={r.chiaveADContestualizzata.adId} className="u-exam">
+                  <div className="u-exam-main">
+                    <div className="u-exam-name">{r.adDes}</div>
+                    <div className="u-exam-info">{infoEsame(r, r.esito.dataEsa)}</div>
+                  </div>
+                  {votoBox(r.esito.voto, r.esito.lode)}
+                </div>
+              ))}
+            </Spin>
           </Card>
-        </>
+        </div>
       )}
     </div>
   );

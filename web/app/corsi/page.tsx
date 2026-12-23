@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Card, Empty, Spin, Typography } from "antd";
+import { Alert, Empty, Spin, Typography } from "antd";
 import { BookOutlined } from "@ant-design/icons";
 import type { Course } from "@unidesk/core";
 import { getJSON } from "@/lib/api";
+import RowCard from "@/lib/RowCard";
 import SortableGrid from "@/lib/SortableGrid";
 
 export default function CorsiPage() {
@@ -57,26 +58,24 @@ export default function CorsiPage() {
         items={courses}
         getId={(c) => `${c.base}:${c.id}`}
         storageKey="unidesk:order:corsi"
-        renderItem={(c) => (
-          <Card
-            hoverable
-            onClick={() =>
-              router.push(
-                `/corsi/${c.id}?n=${encodeURIComponent(c.fullname ?? c.shortname)}` +
-                  `&base=${encodeURIComponent(c.base)}`,
-              )
-            }
-            style={{ height: "100%" }}
-          >
-            <Card.Meta
-              avatar={<BookOutlined style={{ fontSize: 22, color: "#1677ff" }} />}
-              title={c.fullname ?? c.shortname}
-              description={
-                c.year ? `${c.shortname} · ${c.year}/${String(c.year + 1).slice(2)}` : c.shortname
+        renderItem={(c) => {
+          const title = c.fullname ?? c.shortname;
+          const description = c.year
+            ? `${c.shortname} · ${c.year}/${String(c.year + 1).slice(2)}`
+            : c.shortname;
+          return (
+            <RowCard
+              icon={<BookOutlined />}
+              title={title}
+              meta={<Typography.Text type="secondary">{description}</Typography.Text>}
+              onClick={() =>
+                router.push(
+                  `/corsi/${c.id}?n=${encodeURIComponent(title)}&base=${encodeURIComponent(c.base)}`,
+                )
               }
             />
-          </Card>
-        )}
+          );
+        }}
       />
     </div>
   );

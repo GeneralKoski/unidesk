@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, Card, Empty, Space, Spin, Tag, Tooltip, Typography } from "antd";
-import { CalendarOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Empty, Grid, Space, Spin, Switch, Typography } from "antd";
+import { SettingOutlined } from "@ant-design/icons";
 import type { RigaDaSostenere, TrattoCarriera } from "@unidesk/core";
 import { getJSON } from "@/lib/api";
+import { StatoChip } from "@/lib/Chip";
+import RowCard from "@/lib/RowCard";
 import SortableGrid from "@/lib/SortableGrid";
 
-// Card nascoste (es. prova finale, tirocinio: si convalidano, non hanno appelli).
-// Per farle ricomparire si svuota la chiave in localStorage.
+// Esami nascosti (es. prova finale, tirocinio: si convalidano, non hanno appelli).
 const HIDDEN_KEY = "unidesk:hidden:esami";
 
 function readHidden(): string[] {
@@ -23,18 +24,20 @@ function readHidden(): string[] {
 
 export default function EsamiPage() {
   const router = useRouter();
+  const isMobile = !Grid.useBreakpoint().lg;
   const [matId, setMatId] = useState<number | null>(null);
   const [righe, setRighe] = useState<RigaDaSostenere[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     setHidden(readHidden());
   }, []);
 
-  const hide = (id: string) => {
-    const next = [...hidden, id];
+  const setVisible = (id: string, visible: boolean) => {
+    const next = visible ? hidden.filter((h) => h !== id) : [...hidden, id];
     setHidden(next);
     try {
       window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
@@ -73,33 +76,36 @@ export default function EsamiPage() {
     );
   }
 
-  const visibili = righe.filter(
-    (r) => !hidden.includes(String(r.chiaveADContestualizzata.adId)),
-  );
-
-  if (visibili.length === 0)
-    return <Empty description="Nessun esame da sostenere" />;
-
-  const statoTag = (r: RigaDaSostenere) =>
-    r.numPrenotazioni > 0 ? (
-      <Tag color="blue">Prenotato</Tag>
-    ) : r.prenotazione?.stato === "esterno" ? (
-      <Tag color="orange">Su Esse3</Tag>
-    ) : r.prenotazione?.prenotabili > 0 ? (
-      <Tag color="gold">
-        {r.prenotazione.prenotabili}{" "}
-        {r.prenotazione.prenotabili === 1 ? "prenotabile" : "prenotabili"}
-      </Tag>
-    ) : (
-      <Tag>Nessun appello</Tag>
-    );
+  const idOf = (r: RigaDaSostenere) => String(r.chiaveADContestualizzata.adId);
+  const visibili = righe.filter((r) => !hidden.includes(idOf(r)));
+  const nascosti = righe.length - visibili.length;
 
   return (
     <div>
-      <Typography.Title level={3}>Esami da sostenere</Typography.Title>
+      <div className="u-title-row">
+        <Typography.Title level={3}>Esami da sostenere</Typography.Title>
+        {righe.length > 0 && (
+          <Button
+            icon={<SettingOutlined />}
+            aria-label="Impostazioni esami"
+            onClick={() => setSettingsOpen(true)}
+          >
+            {!isMobile && "Impostazioni"}
+          </Button>
+        )}
+      </div>
+
+      {visibili.length === 0 && (
+        <Empty
+          description={
+            nascosti > 0 ? "Hai nascosto tutti gli esami" : "Nessun esame da sostenere"
+          }
+        />
+      )}
+
       <SortableGrid
         items={visibili}
-        getId={(r) => String(r.chiaveADContestualizzata.adId)}
+        getId={idOf}
         storageKey="unidesk:order:esami"
         renderItem={(r) => {
           const k = r.chiaveADContestualizzata;
@@ -110,47 +116,48 @@ export default function EsamiPage() {
             stuId: String(r.stuId),
             n: r.adDes,
           });
+          const data = r.prenotazione?.dataAppello?.slice(0, 10);
           return (
-            <Card
-              hoverable
+            <RowCard
+              title={r.adDes}
               onClick={() => router.push(`/esami/${k.adId}?${q.toString()}`)}
-              style={{ height: "100%" }}
-              extra={
-                <Tooltip title="Nascondi">
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label="Nascondi"
-                    icon={<EyeInvisibleOutlined />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      hide(String(k.adId));
-                    }}
-                  />
-                </Tooltip>
+              meta={
+                <>
+                  <Space size={8} wrap>
+                    <Typography.Text type="secondary">{r.peso} CFU</Typography.Text>
+                    <StatoChip riga={r} />
+                  </Space>
+                  {data && (
+                    <div>
+                      <Typography.Text type="secondary">
+                        {r.numPrenotazioni > 0 ? "Il tuo appello:" : "Primo appello:"} {data}
+                      </Typography.Text>
+                    </div>
+                  )}
+                </>
               }
-              title={
-                <Space>
-                  <CalendarOutlined style={{ color: "#1677ff" }} />
-                  <span style={{ whiteSpace: "normal" }}>{r.adDes}</span>
-                </Space>
-              }
-            >
-              <Space direction="vertical" size={4}>
-                <Space size={8}>
-                  <Tag>{r.peso} CFU</Tag>
-                  {statoTag(r)}
-                </Space>
-                {r.prenotazione?.dataAppello && (
-                  <Typography.Text type="secondary">
-                    Appello {r.prenotazione.dataAppello.slice(0, 10)}
-                  </Typography.Text>
-                )}
-              </Space>
-            </Card>
+            />
           );
         }}
       />
+
+      <Drawer
+        title="Esami da mostrare"
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        placement={isMobile ? "bottom" : "right"}
+        height="75vh"
+      >
+        {righe.map((r) => (
+          <label key={idOf(r)} className="u-setting">
+            <span>{r.adDes}</span>
+            <Switch
+              checked={!hidden.includes(idOf(r))}
+              onChange={(visible) => setVisible(idOf(r), visible)}
+            />
+          </label>
+        ))}
+      </Drawer>
     </div>
   );
 }
