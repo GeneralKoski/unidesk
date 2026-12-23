@@ -22,6 +22,13 @@ interfaccia, con login per utente. Monorepo a workspace npm: `packages/core` +
     **sempre** validata con `isKnownEllyBase` prima di costruire un client.
 - `web/` — Next.js 15 + Ant Design.
   - `app/` — pagine (dashboard, esami, corsi) + login gate in `AppShell`.
+  - `app/globals.css` — stile condiviso (classi `u-*`); tema Ant Design in
+    `app/layout.tsx`. Sotto i 992px (`lg`) vale la UI mobile, stessi componenti.
+  - `lib/` — pezzi riusabili: `Chip`, `RowCard`, `Materiale` (icone per tipo di
+    file), `SortableGrid`.
+  - È una **PWA**: è lei l'app mobile (`unidesk-mobile` è stata dismessa). Su
+    Android installata, i file di Elly si aprono nella stessa finestra,
+    altrimenti "indietro" chiude l'app.
   - `app/api/**` — route server-side che wrappano `@unidesk/core`.
   - `app/api/auth/**` + `lib/session.ts` — login/logout/me e sessione cifrata.
   - Le credenziali non lasciano il server.
@@ -35,7 +42,7 @@ interfaccia, con login per utente. Monorepo a workspace npm: `packages/core` +
 
 - Ogni utente fa **login** con le credenziali Unipr; validate su Esse3.
 - Conservate **cifrate** in un cookie di sessione (`iron-session`, httpOnly).
-- Nel `.env`: `SESSION_SECRET` (obbligatorio) + `ESSE3_BASE`/`ELLY_BASE` (default
+- Nel `.env`: `SESSION_SECRET` (obbligatorio) + `ESSE3_BASE`/`ELLY_BASES` (default
   Unipr). Niente credenziali nel codice o nel `.env`.
 
 ## Regole

@@ -27,6 +27,13 @@ forces HTML and SVG to download rather than render.
 Writes (booking and cancelling an exam) always require an explicit confirmation
 in the interface.
 
+## Mobile
+
+The web app is also the mobile app: it is an installable PWA, so a release
+reaches phones without building or installing anything. Below 992px the sidebar
+becomes a floating bottom bar, and the same components adapt to the narrower
+layout. It needs a connection, since every request goes through the server.
+
 ## Running locally
 
 Requires Node 22 or later.
@@ -41,7 +48,7 @@ cp .env.example .env
 npm run web   # http://localhost:3000
 ```
 
-`ESSE3_BASE` and `ELLY_BASE` default to my university's endpoints. No credentials
+`ESSE3_BASE` and `ELLY_BASES` default to my university's endpoints. No credentials
 belong in `.env` or in the code: they are entered at login. Sessions last 30
 days, and the Moodle session is renewed automatically when it expires.
 
