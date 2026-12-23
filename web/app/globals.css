@@ -474,6 +474,114 @@ button.u-exam {
   margin-top: 12px;
 }
 
+.u-home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.u-careers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.u-career {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background: #e9edf3;
+  color: #56647a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.u-career:hover {
+  background: #e0e6ee;
+}
+
+.u-career[aria-pressed="true"] {
+  border-color: #005eb8;
+  background: #fff;
+  color: #10203a;
+}
+
+.u-career-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.u-career-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #56647a;
+}
+
+.u-career-info i {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9aa5b5;
+}
+
+.u-career-info i[data-attiva="true"] {
+  background: #1f9d55;
+}
+
+.u-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.u-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #56647a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.u-tabs button:hover {
+  background: #f3f5f9;
+}
+
+.u-tabs button[aria-pressed="true"] {
+  background: #005eb8;
+  color: #fff;
+}
+
+.u-career:focus-visible,
+.u-tabs button:focus-visible {
+  outline: 2px solid #005eb8;
+  outline-offset: 2px;
+}
+
 .u-hero {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -586,9 +694,24 @@ button.u-exam {
     color: #005eb8;
   }
 
-  .u-shell .u-controls,
-  .u-shell .u-controls > .ant-space-item {
-    width: 100%;
+  .u-home-head {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .u-careers {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .u-tabs button {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: 13px;
   }
 
   .u-home-lists,

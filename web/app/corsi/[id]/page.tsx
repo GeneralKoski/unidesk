@@ -22,6 +22,16 @@ const fileHref = (url: string, base: string, modname?: string) =>
   `/api/elly/file?url=${encodeURIComponent(url)}&base=${encodeURIComponent(base)}` +
   (modname ? `&modname=${encodeURIComponent(modname)}` : "");
 
+// Nella PWA installata su Android una nuova finestra non ha una pagina
+// precedente e "indietro" chiude l'app: lì si resta nella stessa finestra. Su
+// iOS invece la nuova finestra ha il suo pulsante per tornare.
+function linkProps() {
+  const stessaFinestra =
+    /Android/i.test(navigator.userAgent) &&
+    window.matchMedia("(display-mode: standalone)").matches;
+  return stessaFinestra ? {} : { target: "_blank", rel: "noreferrer" };
+}
+
 function FolderItem({ m, base }: { m: Module; base: string }) {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<{ name: string; url: string }[] | null>(null);
@@ -65,8 +75,7 @@ function FolderItem({ m, base }: { m: Module; base: string }) {
               key={f.url}
               className="u-exam"
               href={fileHref(f.url, base)}
-              target="_blank"
-              rel="noreferrer"
+              {...linkProps()}
             >
               <MaterialeRiga nome={f.name} tipo={tipoFile(f.name)} />
             </a>
@@ -85,8 +94,7 @@ function ModuleItem({ m, base }: { m: Module; base: string }) {
     <a
       className="u-exam"
       href={fileHref(m.url, base, m.modname)}
-      target="_blank"
-      rel="noreferrer"
+      {...linkProps()}
     >
       <MaterialeRiga
         nome={m.name}

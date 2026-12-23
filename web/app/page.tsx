@@ -48,8 +48,22 @@ import type {
 import { getJSON } from "@/lib/api";
 import Chip, { StatoChip } from "@/lib/Chip";
 
-function carrieraLabel(t: TrattoCarriera): string {
-  return `${t.cdsDes} - ${t.staStuDes}`;
+const VISTE = [
+  { value: "dashboard", label: "Dashboard", icon: <AppstoreOutlined /> },
+  { value: "storia", label: "Storia", icon: <HistoryOutlined /> },
+  { value: "simulatore", label: "Simulatore", icon: <CalculatorOutlined /> },
+] as const;
+
+// Codici CINECA del tipo di corso; per gli altri si mostra solo lo stato.
+const TIPO_CORSO: Record<string, string> = {
+  L1: "Triennale",
+  L2: "Triennale",
+  LS: "Magistrale",
+  LM: "Magistrale",
+};
+
+function carrieraInfo(t: TrattoCarriera): string {
+  return [TIPO_CORSO[t.dettaglioTratto?.tipoCorsoCod], t.staStuDes].filter(Boolean).join(" · ");
 }
 
 const { useBreakpoint } = Grid;
@@ -326,7 +340,6 @@ export default function CarrieraPage() {
     );
   }
 
-  const sel = carriere.find((t) => t.matId === matId);
   const s = libretto?.stats;
   const totEsami = (s?.esamiSuperati ?? 0) + (s?.esamiDaFare ?? 0);
 
@@ -691,53 +704,40 @@ export default function CarrieraPage() {
 
   return (
     <div>
-      <div
-        style={{
-          marginBottom: 24,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 12,
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          {sel ? sel.cdsDes : "Carriera"}
-          {sel && (
-            <Chip
-              tone={sel.staStuCod === "A" ? "green" : "neutral"}
-              style={{ marginLeft: 12 }}
+      <div className="u-home-head no-print">
+        <div className="u-careers" role="group" aria-label="Corso di laurea">
+          {carriere.map((c) => (
+            <button
+              key={c.matId}
+              type="button"
+              className="u-career"
+              aria-pressed={c.matId === matId}
+              onClick={() => setMatId(c.matId)}
             >
-              {sel.staStuDes}
-            </Chip>
-          )}
-        </Typography.Title>
-        <Space size={12} wrap className="no-print u-controls">
-          <Segmented
-            block={isMobile}
-            options={[
-              { label: "Dashboard", value: "dashboard", icon: !isMobile && <AppstoreOutlined /> },
-              { label: "Storia", value: "storia", icon: !isMobile && <HistoryOutlined /> },
-              { label: "Simulatore", value: "simulatore", icon: !isMobile && <CalculatorOutlined /> },
-            ]}
-            value={viewMode}
-            onChange={(val) => {
-              setViewMode(val as "dashboard" | "storia" | "simulatore");
-              if (val === "dashboard") setSelectedHistoryIndex(null);
-            }}
-          />
-          {carriere.length > 1 && (
-            <Select
-              value={matId ?? undefined}
-              onChange={setMatId}
-              style={{ width: "100%", minWidth: 200, maxWidth: isMobile ? undefined : 320 }}
-              options={carriere.map((t) => ({
-                value: t.matId,
-                label: carrieraLabel(t),
-              }))}
-            />
-          )}
-        </Space>
+              <span className="u-career-name">{c.cdsDes}</span>
+              <span className="u-career-info">
+                <i data-attiva={c.staStuCod === "A"} />
+                {carrieraInfo(c)}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="u-tabs" role="group" aria-label="Vista">
+          {VISTE.map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              aria-pressed={viewMode === v.value}
+              onClick={() => {
+                setViewMode(v.value);
+                if (v.value === "dashboard") setSelectedHistoryIndex(null);
+              }}
+            >
+              {v.icon}
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {isHistoryActive && historyStats[selectedHistoryIndex ?? 0] && (
