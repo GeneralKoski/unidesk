@@ -401,6 +401,7 @@ export default function CarrieraPage() {
         prenotabili: 0,
         dataPrenotazione: null,
         dataAppello: null,
+        oraAppello: null,
       },
     })) as RigaDaSostenere[]);
 
@@ -1093,6 +1094,7 @@ export default function CarrieraPage() {
                     {r.prenotazione?.dataAppello && (
                       <span className="u-exam-info">
                         {r.prenotazione.dataAppello.slice(0, 10)}
+                        {r.prenotazione.oraAppello && ` · ${r.prenotazione.oraAppello}`}
                       </span>
                     )}
                   </div>

@@ -117,6 +117,7 @@ export default function EsamiPage() {
             n: r.adDes,
           });
           const data = r.prenotazione?.dataAppello?.slice(0, 10);
+          const ora = r.prenotazione?.oraAppello;
           return (
             <RowCard
               title={r.adDes}
@@ -131,6 +132,7 @@ export default function EsamiPage() {
                     <div>
                       <Typography.Text type="secondary">
                         {r.numPrenotazioni > 0 ? "Il tuo appello:" : "Primo appello:"} {data}
+                        {ora && `, ore ${ora}`}
                       </Typography.Text>
                     </div>
                   )}

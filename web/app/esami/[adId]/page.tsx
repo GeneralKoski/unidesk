@@ -124,7 +124,7 @@ export default function EsameDettaglioPage() {
   };
 
   const renderAzione = (a: AppelloConStato) => {
-    const quando = `Appello del ${fmt(a.dataInizioApp)}`;
+    const quando = `Appello del ${fmt(a.dataInizioApp)}${a.ora ? `, ore ${a.ora}` : ""}`;
     if (a.prenotato) {
       return a.disiscrivibile ? (
         <Popconfirm
@@ -219,7 +219,8 @@ export default function EsameDettaglioPage() {
                 <div className="u-appello-when">
                   {data && (
                     <span>
-                      {data.toLocaleDateString("it-IT", { weekday: "long" })}, {traQuanto(data)}
+                      {data.toLocaleDateString("it-IT", { weekday: "long" })}
+                      {a.ora && ` ore ${a.ora}`}, {traQuanto(data)}
                     </span>
                   )}
                   {a.prenotato && <Chip tone="blue">Prenotato</Chip>}

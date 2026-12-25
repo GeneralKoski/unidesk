@@ -18,6 +18,30 @@ function parseEsse3Date(s: string | undefined): number | null {
   return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null;
 }
 
+// "HH:mm" da un campo data/ora di Esse3. La mezzanotte vuol dire ora non
+// impostata, non un esame a quell'ora.
+function parseEsse3Ora(s: string | null | undefined): string | null {
+  const ora = /\b(\d{2}:\d{2})(?::\d{2})?$/.exec(s ?? "")?.[1];
+  return ora && ora !== "00:00" ? ora : null;
+}
+
+// Data e ora dell'esame. Un appello può avere più turni, anche in giorni
+// diversi: chi è prenotato vede il proprio, gli altri il primo.
+function quandoEsame(
+  appello: Appello | undefined,
+  presa?: Presa,
+): { data: string | null; ora: string | null } {
+  const inizio = appello?.dataInizioApp ?? presa?.dataEsa ?? null;
+  const data = presa?.dataOraTurno || inizio;
+  const stessoGiorno = data?.slice(0, 10) === inizio?.slice(0, 10);
+  return {
+    data,
+    ora:
+      parseEsse3Ora(presa?.dataOraTurno) ??
+      (stessoGiorno ? parseEsse3Ora(appello?.oraEsa) : null),
+  };
+}
+
 function startOfTodayUTC(): number {
   const d = new Date();
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
@@ -148,11 +172,15 @@ export class Esse3Client {
       this.getAppelli(cdsId, adId),
       this.getPrenotazioni(matId).catch(() => [] as Presa[]),
     ]);
-    const iscritto = new Set(
-      prese.filter((p) => p.adId === adId).map((p) => p.appId),
+    const mie = new Map(
+      prese.filter((p) => p.adId === adId).map((p) => [p.appId, p]),
     );
     const oggi = startOfTodayUTC();
     return appelli
+      .map((a) => {
+        const { data, ora } = quandoEsame(a, mie.get(a.appId));
+        return { ...a, dataInizioApp: data ?? a.dataInizioApp, ora };
+      })
       .filter((a) => {
         const esame = parseEsse3Date(a.dataInizioApp);
         return esame !== null && esame >= oggi; // solo date esame future
@@ -175,7 +203,7 @@ export class Esse3Client {
         // (stesso segnale "P" di Esse3): chiusa la finestra non si può più.
         return {
           ...a,
-          prenotato: iscritto.has(a.appId),
+          prenotato: mie.has(a.appId),
           prenotabile,
           disiscrivibile: prenotabile,
           iscrizioni,
@@ -208,9 +236,11 @@ export class Esse3Client {
           // il primo appello aperto farebbe credere di essere iscritti a quello.
           const conData = preseAd
             .map((p) => {
-              const data =
-                appelli.find((a) => a.appId === p.appId)?.dataInizioApp ?? p.dataEsa;
-              return { presa: p, data, ms: parseEsse3Date(data ?? undefined) ?? 0 };
+              const { data, ora } = quandoEsame(
+                appelli.find((a) => a.appId === p.appId),
+                p,
+              );
+              return { presa: p, data, ora, ms: parseEsse3Date(data ?? undefined) ?? 0 };
             })
             .sort((a, b) => a.ms - b.ms);
           const scelta = conData.find((p) => p.ms >= oggi) ?? conData.at(-1);
@@ -221,6 +251,7 @@ export class Esse3Client {
               prenotabili: 0,
               dataPrenotazione: scelta?.presa.dataIns ?? null,
               dataAppello: scelta?.data ?? null,
+              oraAppello: scelta?.ora ?? null,
             },
           };
         }
@@ -242,6 +273,7 @@ export class Esse3Client {
                 prenotabili: r.numAppelliPrenotabili,
                 dataPrenotazione: null,
                 dataAppello: null,
+                oraAppello: null,
               },
             };
           }
@@ -261,6 +293,7 @@ export class Esse3Client {
               prenotabili: aperti.length,
               dataPrenotazione: null,
               dataAppello: aperti[0]?.dataInizioApp ?? null,
+              oraAppello: quandoEsame(aperti[0]).ora,
             },
           };
         }
@@ -272,6 +305,7 @@ export class Esse3Client {
             prenotabili: 0,
             dataPrenotazione: null,
             dataAppello: null,
+            oraAppello: null,
           },
         };
       }),

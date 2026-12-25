@@ -53,6 +53,7 @@ export interface Appello {
   cdsId: number;
   desApp: string; // descrizione appello
   dataInizioApp: string; // data dell'esame
+  oraEsa?: string | null; // ora del primo turno, con data fittizia: "01/01/1900 10:00:00"
   dataInizioIscr: string; // apertura iscrizioni
   dataFineIscr: string; // chiusura iscrizioni
   numIscritti: number;
@@ -66,6 +67,7 @@ export interface Presa {
   cdsId: number;
   dataIns: string; // data della prenotazione
   dataEsa: string | null; // data dell'esame prenotato
+  dataOraTurno?: string | null; // turno assegnato: "dd/MM/yyyy HH:mm:ss"
 }
 
 export interface PrenotazioneInfo {
@@ -74,6 +76,7 @@ export interface PrenotazioneInfo {
   prenotabili: number; // numero di appelli realmente prenotabili ora (stato "P")
   dataPrenotazione: string | null; // valorizzata se prenotato
   dataAppello: string | null; // esame prenotato, o primo appello prenotabile
+  oraAppello: string | null; // "HH:mm", null se Esse3 non la indica
 }
 
 export interface RigaDaSostenere extends RigaLibretto {
@@ -81,6 +84,7 @@ export interface RigaDaSostenere extends RigaLibretto {
 }
 
 export interface AppelloConStato extends Appello {
+  ora: string | null; // "HH:mm" del proprio turno se prenotato, altrimenti del primo
   prenotato: boolean; // l'utente è iscritto a questo appello
   prenotabile: boolean; // finestra di iscrizione aperta ora
   disiscrivibile: boolean; // disiscrizione consentita ora (finestra ancora aperta)
