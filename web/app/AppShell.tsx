@@ -12,7 +12,13 @@ import {
   ReadOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { leggi, scrivi, svuota } from "@/lib/cache";
+import {
+  CHIAVE_UTENTE,
+  leggiUtente,
+  scriviUtente,
+  svuota,
+  type Utente,
+} from "@/lib/cache";
 import LoginForm from "./LoginForm";
 
 const { Content, Sider } = Layout;
@@ -50,11 +56,6 @@ const NAV_ITEMS = [
 
 const SIDER_WIDTH = 200;
 
-interface Utente {
-  user: string;
-  matricola: string | null;
-}
-
 type Auth = "loading" | Utente | null;
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -63,10 +64,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const isMobile = !screens.lg;
   const [auth, setAuth] = useState<Auth>("loading");
   const [accountOpen, setAccountOpen] = useState(false);
+  const [logoutFallito, setLogoutFallito] = useState(false);
 
   // Chi era già dentro rivede subito l'app; la sessione si verifica intanto.
   useEffect(() => {
-    const noto = leggi<Utente>("utente")?.data ?? null;
+    const noto = leggiUtente();
     if (noto) setAuth(noto);
     fetch("/api/auth/me")
       .then((r) => r.json())
@@ -78,7 +80,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         }
         const utente: Utente = { user: d.user, matricola: d.matricola ?? null };
         if (noto?.user !== utente.user) svuota();
-        scrivi("utente", utente);
+        scriviUtente(utente);
         setAuth(utente);
       })
       .catch(() => {
@@ -96,10 +98,33 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("unidesk:unauthorized", onUnauthorized);
   }, []);
 
-  const logout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setAccountOpen(false);
+  // Uscita o cambio utente fatti in un'altra scheda.
+  const user = auth === "loading" ? undefined : auth?.user;
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== CHIAVE_UTENTE) return;
+      const altro = leggiUtente();
+      if (!altro) setAuth(null);
+      else if (altro.user !== user) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [user]);
+
+  // I dati salvati si cancellano subito, anche se poi il server non risponde.
+  const logout = async (utente: Utente) => {
+    setLogoutFallito(false);
     svuota();
+    const ok = await fetch("/api/auth/logout", { method: "POST" })
+      .then((r) => r.ok)
+      .catch(() => false);
+    if (!ok) {
+      // La sessione è ancora aperta: si resta dentro e lo si dice.
+      scriviUtente(utente);
+      setLogoutFallito(true);
+      return;
+    }
+    setAccountOpen(false);
     setAuth(null);
   };
 
@@ -138,7 +163,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <LoginForm
         onSuccess={(data) => {
           svuota();
-          scrivi("utente", data);
+          scriviUtente(data);
           setAuth(data);
         }}
       />
@@ -151,9 +176,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {auth.matricola && (
         <Typography.Text type="secondary">Matricola {auth.matricola}</Typography.Text>
       )}
-      <Button icon={<LogoutOutlined />} onClick={logout} block>
+      <Button icon={<LogoutOutlined />} onClick={() => logout(auth)} block>
         Esci
       </Button>
+      {logoutFallito && (
+        <Typography.Text type="danger" role="alert" style={{ marginTop: 8 }}>
+          Uscita non riuscita: controlla la connessione e riprova. I dati salvati
+          sono stati cancellati.
+        </Typography.Text>
+      )}
     </div>
   );
 

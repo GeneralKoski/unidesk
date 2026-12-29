@@ -3,8 +3,30 @@ import { getJSON } from "./api";
 
 // Dati già scaricati, salvati sul dispositivo: le pagine li mostrano subito e
 // richiamano Esse3/Elly solo quando sono più vecchi della loro durata. Si
-// svuota al logout e a sessione scaduta.
+// svuota al logout e a sessione scaduta. Ogni voce porta il suo utente, perché
+// il browser può essere condiviso e avere più schede aperte.
 const PREFIX = "unidesk:cache:";
+export const CHIAVE_UTENTE = PREFIX + "utente";
+
+export interface Utente {
+  user: string;
+  matricola: string | null;
+}
+
+export function leggiUtente(): Utente | null {
+  try {
+    const raw = window.localStorage.getItem(CHIAVE_UTENTE);
+    return raw ? ((JSON.parse(raw) as { data?: Utente }).data ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function scriviUtente(data: Utente): void {
+  try {
+    window.localStorage.setItem(CHIAVE_UTENTE, JSON.stringify({ data }));
+  } catch {}
+}
 
 const MINUTO = 60_000;
 export const DURATA = {
@@ -17,22 +39,24 @@ export const DURATA = {
 };
 
 interface Voce<T> {
+  user: string;
   data: T;
   at: number;
 }
 
-export function leggi<T>(key: string): Voce<T> | null {
+function leggi<T>(key: string): Voce<T> | null {
   try {
     const raw = window.localStorage.getItem(PREFIX + key);
-    return raw ? (JSON.parse(raw) as Voce<T>) : null;
+    const voce = raw ? (JSON.parse(raw) as Voce<T>) : null;
+    return voce && voce.user === leggiUtente()?.user ? voce : null;
   } catch {
     return null;
   }
 }
 
-export function scrivi<T>(key: string, data: T, at = Date.now()): void {
+function scrivi<T>(key: string, voce: Voce<T>): void {
   try {
-    window.localStorage.setItem(PREFIX + key, JSON.stringify({ data, at }));
+    window.localStorage.setItem(PREFIX + key, JSON.stringify(voce));
   } catch {}
 }
 
@@ -93,19 +117,27 @@ export function useCached<T>(
   const aggiorna = useCallback(async () => {
     if (!url) return;
     const gen = generazione;
+    const user = leggiUtente()?.user;
+    // Vale anche se l'uscita o il cambio utente avvengono in un'altra scheda.
+    const superata = () => gen !== generazione || user !== leggiUtente()?.user;
     const set = (patch: Partial<Stato<T>>) =>
-      setStato((s) => (s.url === url && gen === generazione ? { ...s, ...patch } : s));
+      setStato((s) => {
+        if (s.url !== url) return s;
+        return superata()
+          ? { ...s, loading: false, error: new Error("Aggiornamento interrotto") }
+          : { ...s, ...patch };
+      });
     set({ loading: true });
     try {
       const data = await scarica<T>(url);
-      if (gen !== generazione) return;
+      if (superata()) return set({});
       const incompleta = parziale?.(data) ?? false;
       if (incompleta && leggi(url)) {
         set({ loading: false, error: new Error("Risposta incompleta") });
         return;
       }
       const at = Date.now();
-      scrivi(url, data, incompleta ? 0 : at);
+      if (user) scrivi(url, { user, data, at: incompleta ? 0 : at });
       set({ data, at, error: null, loading: false });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err : new Error(String(err)) });
