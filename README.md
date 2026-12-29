@@ -34,8 +34,9 @@ reaches phones without building or installing anything. Below 992px the sidebar
 becomes a floating bottom bar, and the same components adapt to the narrower
 layout. It needs a connection, since every request goes through the server.
 
-Pages open with the data already downloaded, kept in the browser's
-`localStorage`, and refresh it in the background once it is out of date. That
+After login the app downloads records, exams, exam sessions and course contents
+in the background and keeps them in the browser's `localStorage`, so pages open
+at once. Later it requests only what is out of date, a few calls at a time. That
 copy holds the academic record in plain text but never the password, and it is
 cleared on logout, when the session expires and when a different user logs in.
 
