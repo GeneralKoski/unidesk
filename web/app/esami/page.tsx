@@ -7,6 +7,7 @@ import { SettingOutlined } from "@ant-design/icons";
 import type { RigaDaSostenere, TrattoCarriera } from "@unidesk/core";
 import Aggiornato from "@/lib/Aggiornato";
 import { DURATA, useCached } from "@/lib/cache";
+import { URL_CARRIERE, urlDaSostenere } from "@/lib/indirizzi";
 import { StatoChip } from "@/lib/Chip";
 import RowCard from "@/lib/RowCard";
 import SortableGrid from "@/lib/SortableGrid";
@@ -26,11 +27,11 @@ function readHidden(): string[] {
 export default function EsamiPage() {
   const router = useRouter();
   const isMobile = !Grid.useBreakpoint().lg;
-  const carriereQ = useCached<TrattoCarriera[]>("/api/esse3/carriere", DURATA.carriere);
+  const carriereQ = useCached<TrattoCarriera[]>(URL_CARRIERE, DURATA.carriere);
   const carriere = carriereQ.data ?? [];
   const matId = (carriere.find((t) => t.staStuCod === "A") ?? carriere[0])?.matId ?? null;
   const righeQ = useCached<RigaDaSostenere[]>(
-    matId === null ? null : `/api/esse3/da-sostenere?matId=${matId}`,
+    matId === null ? null : urlDaSostenere(matId),
     DURATA.esami,
   );
   const righe = righeQ.data ?? [];

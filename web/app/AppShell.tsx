@@ -19,6 +19,7 @@ import {
   svuota,
   type Utente,
 } from "@/lib/cache";
+import { scaricaTutto } from "@/lib/scaricaTutto";
 import LoginForm from "./LoginForm";
 
 const { Content, Sider } = Layout;
@@ -109,6 +110,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
+  }, [user]);
+
+  // Da loggati si scarica tutto in sottofondo; poi, all'apertura, tornando
+  // sull'app e ogni 5 minuti, solo quello che è scaduto.
+  useEffect(() => {
+    if (!user) return;
+    scaricaTutto();
+    const timer = setInterval(scaricaTutto, 5 * 60_000);
+    document.addEventListener("visibilitychange", scaricaTutto);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", scaricaTutto);
+    };
   }, [user]);
 
   // I dati salvati si cancellano subito, anche se poi il server non risponde.

@@ -13,6 +13,7 @@ import {
 import type { Module, Section } from "@unidesk/core";
 import Aggiornato from "@/lib/Aggiornato";
 import { DURATA, useCached } from "@/lib/cache";
+import { urlMateriali } from "@/lib/indirizzi";
 import Chip from "@/lib/Chip";
 import { MaterialeRiga, tipoAttivita, tipoFile } from "@/lib/Materiale";
 
@@ -99,10 +100,7 @@ export default function CorsoDettaglioPage() {
   const params = useSearchParams();
   const nome = params.get("n") ?? "Corso";
   const base = params.get("base") ?? "";
-  const sectionsQ = useCached<Section[]>(
-    `/api/elly/contents?courseid=${id}${base ? `&base=${encodeURIComponent(base)}` : ""}`,
-    DURATA.materiali,
-  );
+  const sectionsQ = useCached<Section[]>(urlMateriali(id, base), DURATA.materiali);
   const sections = sectionsQ.data;
   const error = sections ? null : sectionsQ.error?.message;
 

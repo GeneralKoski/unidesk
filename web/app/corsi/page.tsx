@@ -3,24 +3,16 @@
 import { useRouter } from "next/navigation";
 import { Alert, Empty, Spin, Typography } from "antd";
 import { BookOutlined } from "@ant-design/icons";
-import type { Course } from "@unidesk/core";
 import Aggiornato from "@/lib/Aggiornato";
 import { DURATA, useCached } from "@/lib/cache";
+import { URL_CORSI } from "@/lib/indirizzi";
 import RowCard from "@/lib/RowCard";
+import { corsiParziali, type RispostaCorsi } from "@/lib/scaricaTutto";
 import SortableGrid from "@/lib/SortableGrid";
-
-interface Risposta {
-  courses: Course[];
-  failed: string[];
-}
 
 export default function CorsiPage() {
   const router = useRouter();
-  const corsiQ = useCached<Risposta>(
-    "/api/elly/courses?withStatus=1",
-    DURATA.corsi,
-    (r) => r.failed.length > 0,
-  );
+  const corsiQ = useCached<RispostaCorsi>(URL_CORSI, DURATA.corsi, corsiParziali);
   const courses = corsiQ.data?.courses ?? [];
   const failed = corsiQ.data?.failed ?? [];
   const error = corsiQ.data ? null : (corsiQ.error?.message ?? null);

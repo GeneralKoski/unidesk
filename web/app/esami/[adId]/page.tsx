@@ -18,6 +18,7 @@ import type { AppelloConStato } from "@unidesk/core";
 import Aggiornato from "@/lib/Aggiornato";
 import { ApiError, notifyUnauthorized } from "@/lib/api";
 import { DURATA, svuota, useCached } from "@/lib/cache";
+import { urlAppelli } from "@/lib/indirizzi";
 import Chip from "@/lib/Chip";
 
 const fmt = (d: string | undefined) => (d ? d.slice(0, 10) : "-");
@@ -55,7 +56,7 @@ export default function EsameDettaglioPage() {
 
   const { message, modal } = App.useApp();
   const appelliQ = useCached<AppelloConStato[]>(
-    `/api/esse3/appelli?matId=${matId}&cdsId=${cdsId}&adId=${adId}`,
+    urlAppelli(matId, cdsId, adId),
     DURATA.appelli,
   );
   const appelli = appelliQ.data;

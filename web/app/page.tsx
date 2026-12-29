@@ -47,6 +47,7 @@ import type {
 } from "@unidesk/core";
 import Aggiornato from "@/lib/Aggiornato";
 import { DURATA, useCached } from "@/lib/cache";
+import { URL_CARRIERE, urlDaSostenere, urlLibretto } from "@/lib/indirizzi";
 import Chip, { StatoChip } from "@/lib/Chip";
 
 const VISTE = [
@@ -74,7 +75,7 @@ const VOTI = [...Array.from({ length: 13 }, (_, i) => String(18 + i)), "30L", "I
 export default function CarrieraPage() {
   const screens = useBreakpoint();
   const isMobile = !screens.lg;
-  const carriereQ = useCached<TrattoCarriera[]>("/api/esse3/carriere", DURATA.carriere);
+  const carriereQ = useCached<TrattoCarriera[]>(URL_CARRIERE, DURATA.carriere);
   const carriere = carriereQ.data ?? [];
   // Di default la carriera attiva (staStuCod "A"), altrimenti la prima.
   const [scelta, setMatId] = useState<number | null>(null);
@@ -82,12 +83,12 @@ export default function CarrieraPage() {
     scelta ?? (carriere.find((t) => t.staStuCod === "A") ?? carriere[0])?.matId ?? null;
 
   const librettoQ = useCached<Libretto>(
-    matId === null ? null : `/api/esse3/libretto?matId=${matId}`,
+    matId === null ? null : urlLibretto(matId),
     DURATA.esami,
   );
   // Arricchimento prenotazioni: best-effort, non blocca il resto.
   const daSostenereQ = useCached<RigaDaSostenere[]>(
-    matId === null ? null : `/api/esse3/da-sostenere?matId=${matId}`,
+    matId === null ? null : urlDaSostenere(matId),
     DURATA.esami,
   );
   const libretto = librettoQ.data;

@@ -32,6 +32,10 @@ interfaccia, con login per utente. Monorepo a workspace npm: `packages/core` +
   - `lib/cache.ts` — copia dei dati in `localStorage` (`useCached`, durate in
     `DURATA`): le pagine la mostrano subito e aggiornano quando è scaduta. Va
     svuotata a logout, 401 e cambio utente, e dopo ogni scrittura.
+  - `lib/scaricaTutto.ts` — da loggati scarica in sottofondo ciò che manca o è
+    scaduto, max 3 richieste insieme per servizio. Gli URL stanno in
+    `lib/indirizzi.ts` perché sono anche la chiave della copia. Le cartelle Elly
+    restano a richiesta: aprirle può segnarle come viste.
   - `app/api/**` — route server-side che wrappano `@unidesk/core`.
   - `app/api/auth/**` + `lib/session.ts` — login/logout/me e sessione cifrata.
   - Le credenziali non lasciano il server.
