@@ -35,6 +35,7 @@ import {
   FileExcelOutlined,
   HistoryOutlined,
   LineOutlined,
+  OrderedListOutlined,
   PlusOutlined,
   PrinterOutlined,
   RightOutlined,
@@ -49,6 +50,8 @@ import Aggiornato from "@/lib/Aggiornato";
 import { DURATA, useCached } from "@/lib/cache";
 import { URL_CARRIERE, urlDaSostenere, urlLibretto } from "@/lib/indirizzi";
 import Chip, { StatoChip } from "@/lib/Chip";
+import { idEsame, useScaletta } from "@/lib/scaletta";
+import ScalettaDrawer from "@/lib/ScalettaDrawer";
 
 const VISTE = [
   { value: "dashboard", label: "Dashboard", icon: <AppstoreOutlined /> },
@@ -100,6 +103,9 @@ export default function CarrieraPage() {
     (!carriereQ.data && carriereQ.error?.message) ||
     (!libretto && librettoQ.error?.message) ||
     null;
+
+  const scaletta = useScaletta();
+  const [scalettaOpen, setScalettaOpen] = useState(false);
 
   // Stati per la visualizzazione dello storico
   const [viewMode, setViewMode] = useState<"dashboard" | "storia" | "simulatore">("dashboard");
@@ -231,16 +237,14 @@ export default function CarrieraPage() {
   const targetProjections = useMemo(() => {
     if (!libretto?.stats) return null;
     
-    const realCfu = libretto.stats.cfuFatti;
-    const realMedia = libretto.stats.mediaPonderata;
-    const remainingCfu = libretto.stats.cfuRimasti;
-    
-    // Includiamo anche gli esami simulati nel conteggio dei CFU fatti e rimanenti!
-    const mockCfu = mockExams.reduce((sum, r) => sum + r.peso, 0);
-    
-    // Ricalcoliamo i rimanenti detraendo quelli simulati
-    const effectiveRemainingCfu = Math.max(0, remainingCfu - mockCfu);
-    const effectiveRealCfu = realCfu + mockCfu;
+    // Nella media contano solo i CFU con un voto: fuori idoneità, tirocinio e
+    // prova finale. Gli esami simulati valgono come già dati.
+    const effectiveRealCfu =
+      libretto.superate.reduce((sum, r) => sum + (r.esito.voto != null ? r.peso : 0), 0) +
+      mockExams.reduce((sum, m) => sum + (m.voto != null ? m.peso : 0), 0);
+    const effectiveRemainingCfu = libretto.daFare
+      .filter((r) => scaletta.isEsame(r) && !mockExams.some((m) => m.adDes === r.adDes))
+      .reduce((sum, r) => sum + r.peso, 0);
     const effectiveRealMedia = simulatedStats.mediaPonderata;
 
     // Punti bonus della commissione: si sommano al voto di partenza
@@ -249,7 +253,7 @@ export default function CarrieraPage() {
     
     if (effectiveRemainingCfu <= 0) {
       const votoFinale = (effectiveRealMedia / 30) * 110 + bonusPoints;
-      return { achievable: votoFinale >= targetGraduationScore, message: `Hai simulato il completamento di tutti i CFU rimanenti. Voto di laurea proiettato: ${votoFinale.toFixed(2)}${bonusLabel}.` };
+      return { achievable: votoFinale >= targetGraduationScore, message: `Hai simulato il completamento di tutti gli esami rimanenti. Voto di laurea proiettato: ${votoFinale.toFixed(2)}${bonusLabel}.` };
     }
     
     // Il target da raggiungere con la media è al netto dei punti bonus
@@ -263,22 +267,22 @@ export default function CarrieraPage() {
       return { 
         achievable: true, 
         neededAvg, 
-        message: `Obiettivo garantito${bonusLabel}! Ti basta mantenere una media ponderata di 18.00 (o idoneità) nei restanti ${effectiveRemainingCfu} CFU.`
+        message: `Obiettivo garantito${bonusLabel}! Ti basta mantenere una media ponderata di 18.00 (o idoneità) nei restanti ${effectiveRemainingCfu} CFU di esami.`
       };
     }
     if (neededAvg > 30) {
       return { 
         achievable: false, 
         neededAvg, 
-        message: `Obiettivo non raggiungibile matematicamente${bonusLabel}. Richiederebbe una media ponderata di ${neededAvg.toFixed(2)} nei restanti ${effectiveRemainingCfu} CFU.`
+        message: `Obiettivo non raggiungibile matematicamente${bonusLabel}. Richiederebbe una media ponderata di ${neededAvg.toFixed(2)} nei restanti ${effectiveRemainingCfu} CFU di esami.`
       };
     }
     return {
       achievable: true,
       neededAvg,
-      message: `Raggiungibile${bonusLabel} mantenendo una media ponderata di ${neededAvg.toFixed(2)} nei restanti ${effectiveRemainingCfu} CFU.`
+      message: `Raggiungibile${bonusLabel} mantenendo una media ponderata di ${neededAvg.toFixed(2)} nei restanti ${effectiveRemainingCfu} CFU di esami.`
     };
-  }, [libretto?.stats, targetGraduationScore, bonusInCorso, bonusTesi, mockExams, simulatedStats]);
+  }, [libretto, scaletta, targetGraduationScore, bonusInCorso, bonusTesi, mockExams, simulatedStats]);
 
   // Distribuzione dei voti reali
   const gradeDistribution = useMemo(() => {
@@ -325,7 +329,10 @@ export default function CarrieraPage() {
   }
 
   const s = libretto?.stats;
-  const totEsami = (s?.esamiSuperati ?? 0) + (s?.esamiDaFare ?? 0);
+  // Tirocinio e prova finale danno CFU ma non sono esami: fuori dal conteggio.
+  const superate = libretto?.superate ?? [];
+  const nonEsamiSuperati = superate.filter((r) => !scaletta.isEsame(r)).length;
+  const totEsami = [...superate, ...(libretto?.daFare ?? [])].filter(scaletta.isEsame).length;
 
   const handleAddMockExam = () => {
     const esame = availableDaSostenere.find((d) => d.adDes === newExamName);
@@ -358,20 +365,22 @@ export default function CarrieraPage() {
         mediaPonderata: historyStats[selectedHistoryIndex ?? 0].mediaPonderata,
         votoPartenza: historyStats[selectedHistoryIndex ?? 0].votoPartenza,
         cfuFatti: historyStats[selectedHistoryIndex ?? 0].cfuAcquisiti,
-        esamiSuperati: historyStats[selectedHistoryIndex ?? 0].esamiSuperati,
+        esamiSuperati: historyStats
+          .slice(0, (selectedHistoryIndex ?? 0) + 1)
+          .filter((h) => scaletta.isEsame(h.exam)).length,
       }
     : isSimulatoreActive
     ? {
         mediaPonderata: simulatedStats.mediaPonderata,
         votoPartenza: simulatedStats.votoPartenza,
         cfuFatti: simulatedStats.cfuFatti,
-        esamiSuperati: simulatedStats.esamiSuperati,
+        esamiSuperati: simulatedStats.esamiSuperati - nonEsamiSuperati,
       }
     : {
         mediaPonderata: s?.mediaPonderata ?? 0,
         votoPartenza: s?.mediaPonderata ? (s.mediaPonderata / 30) * 110 : 0,
         cfuFatti: s?.cfuFatti ?? 0,
-        esamiSuperati: s?.esamiSuperati ?? 0,
+        esamiSuperati: (s?.esamiSuperati ?? 0) - nonEsamiSuperati,
       };
 
   const deltaMedia = simulatedStats.mediaPonderata - (s?.mediaPonderata ?? 0);
@@ -389,7 +398,11 @@ export default function CarrieraPage() {
       },
     })) as RigaDaSostenere[]);
 
-  const availableDaSostenere = dsRows.filter(
+  const esamiRows = scaletta.ordina(dsRows.filter(scaletta.isEsame));
+  const altreRows = dsRows.filter((r) => !scaletta.isEsame(r));
+  const conNumeri = scaletta.haOrdine(esamiRows);
+
+  const availableDaSostenere = esamiRows.filter(
     (ds) => !mockExams.some((me) => me.adDes === ds.adDes)
   );
 
@@ -687,6 +700,27 @@ export default function CarrieraPage() {
     );
   };
 
+  const rigaDaSostenere = (r: RigaDaSostenere, numero?: number) => (
+    <Link key={idEsame(r)} href={esameHref(r)} className="u-exam">
+      {numero !== undefined && <span className="u-ordine">{numero}</span>}
+      <div className="u-exam-main">
+        <div className="u-exam-name">{r.adDes}</div>
+        <div className="u-exam-info">{infoEsame(r)}</div>
+      </div>
+      <div className="u-exam-side">
+        {!scaletta.isEsame(r) && <Chip tone="purple">Non esame</Chip>}
+        {(scaletta.isEsame(r) || r.prenotazione.stato !== "nessuno") && <StatoChip riga={r} />}
+        {r.prenotazione?.dataAppello && (
+          <span className="u-exam-info">
+            {r.prenotazione.dataAppello.slice(0, 10)}
+            {r.prenotazione.oraAppello && ` · ${r.prenotazione.oraAppello}`}
+          </span>
+        )}
+      </div>
+      <RightOutlined className="u-exam-arrow" />
+    </Link>
+  );
+
   return (
     <div>
       <div className="u-home-head no-print">
@@ -806,7 +840,7 @@ export default function CarrieraPage() {
               notFoundContent="Nessun altro esame da simulare"
               options={availableDaSostenere.map((d) => ({
                 value: d.adDes,
-                label: `${d.adDes} (${d.peso} CFU)`,
+                label: `${conNumeri ? `${esamiRows.indexOf(d) + 1}. ` : ""}${d.adDes} (${d.peso} CFU)`,
               }))}
             />
             <div className="u-field-label">Voto</div>
@@ -1064,31 +1098,35 @@ export default function CarrieraPage() {
         </Row>
       ) : (
         <div className="u-home-lists">
-          <Card title="Da sostenere" extra={<Chip>{dsRows.length}</Chip>}>
+          <Card
+            title="Da sostenere"
+            extra={
+              <Space size={8}>
+                {dsRows.length > 0 && (
+                  <Button
+                    size="small"
+                    className="no-print"
+                    icon={<OrderedListOutlined />}
+                    onClick={() => setScalettaOpen(true)}
+                  >
+                    Scaletta
+                  </Button>
+                )}
+                <Chip>{esamiRows.length}</Chip>
+              </Space>
+            }
+          >
             <Spin spinning={librettoLoading || dsLoading}>
-              {dsRows.length === 0 && <Empty description="Nessun esame da sostenere" />}
-              {dsRows.map((r) => (
-                <Link
-                  key={r.chiaveADContestualizzata.adId}
-                  href={esameHref(r)}
-                  className="u-exam"
-                >
-                  <div className="u-exam-main">
-                    <div className="u-exam-name">{r.adDes}</div>
-                    <div className="u-exam-info">{infoEsame(r)}</div>
+              {esamiRows.length === 0 && <Empty description="Nessun esame da sostenere" />}
+              {esamiRows.map((r, i) => rigaDaSostenere(r, conNumeri ? i + 1 : undefined))}
+              {altreRows.length > 0 && (
+                <>
+                  <div className="u-list-label">
+                    Altre attività <Chip>{altreRows.length}</Chip>
                   </div>
-                  <div className="u-exam-side">
-                    <StatoChip riga={r} />
-                    {r.prenotazione?.dataAppello && (
-                      <span className="u-exam-info">
-                        {r.prenotazione.dataAppello.slice(0, 10)}
-                        {r.prenotazione.oraAppello && ` · ${r.prenotazione.oraAppello}`}
-                      </span>
-                    )}
-                  </div>
-                  <RightOutlined className="u-exam-arrow" />
-                </Link>
-              ))}
+                  {altreRows.map((r) => rigaDaSostenere(r))}
+                </>
+              )}
             </Spin>
           </Card>
 
@@ -1110,6 +1148,15 @@ export default function CarrieraPage() {
           </Card>
         </div>
       )}
+
+      <ScalettaDrawer
+        open={scalettaOpen}
+        onClose={() => setScalettaOpen(false)}
+        isMobile={isMobile}
+        esami={esamiRows}
+        altre={altreRows}
+        scaletta={scaletta}
+      />
     </div>
   );
 }

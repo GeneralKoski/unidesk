@@ -36,6 +36,9 @@ interfaccia, con login per utente. Monorepo a workspace npm: `packages/core` +
     scaduto, max 3 richieste insieme per servizio. Gli URL stanno in
     `lib/indirizzi.ts` perché sono anche la chiave della copia. Le cartelle Elly
     restano a richiesta: aprirle può segnarle come viste.
+  - `lib/scaletta.ts` — ordine degli esami scelto dall'utente e attività che non
+    sono esami (tirocinio, prova finale: riconosciute dal nome, correggibili).
+    Vale per Home e simulatore; Esami e Corsi hanno il loro riordino.
   - `app/api/**` — route server-side che wrappano `@unidesk/core`.
   - `app/api/auth/**` + `lib/session.ts` — login/logout/me e sessione cifrata.
   - Le credenziali non lasciano il server.
