@@ -34,6 +34,11 @@ reaches phones without building or installing anything. Below 992px the sidebar
 becomes a floating bottom bar, and the same components adapt to the narrower
 layout. It needs a connection, since every request goes through the server.
 
+Pages open with the data already downloaded, kept in the browser's
+`localStorage`, and refresh it in the background once it is out of date. That
+copy holds the academic record in plain text but never the password, and it is
+cleared on logout, when the session expires and when a different user logs in.
+
 ## Running locally
 
 Requires Node 22 or later.

@@ -29,6 +29,9 @@ interfaccia, con login per utente. Monorepo a workspace npm: `packages/core` +
   - È una **PWA**: è lei l'app mobile (`unidesk-mobile` è stata dismessa). Su
     Android installata, i file di Elly si aprono nella stessa finestra,
     altrimenti "indietro" chiude l'app.
+  - `lib/cache.ts` — copia dei dati in `localStorage` (`useCached`, durate in
+    `DURATA`): le pagine la mostrano subito e aggiornano quando è scaduta. Va
+    svuotata a logout, 401 e cambio utente, e dopo ogni scrittura.
   - `app/api/**` — route server-side che wrappano `@unidesk/core`.
   - `app/api/auth/**` + `lib/session.ts` — login/logout/me e sessione cifrata.
   - Le credenziali non lasciano il server.

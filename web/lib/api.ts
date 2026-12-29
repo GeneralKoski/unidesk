@@ -6,6 +6,15 @@ export function notifyUnauthorized(): void {
   }
 }
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly esse3Url: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
 export async function getJSON<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (res.status === 401) {
@@ -13,6 +22,6 @@ export async function getJSON<T>(url: string): Promise<T> {
     throw new Error("Sessione scaduta");
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(data?.error ?? `HTTP ${res.status}`, data?.esse3Url ?? null);
   return data as T;
 }

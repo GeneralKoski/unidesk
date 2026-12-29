@@ -1,30 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Empty, Spin, Typography } from "antd";
 import { BookOutlined } from "@ant-design/icons";
 import type { Course } from "@unidesk/core";
-import { getJSON } from "@/lib/api";
+import Aggiornato from "@/lib/Aggiornato";
+import { DURATA, useCached } from "@/lib/cache";
 import RowCard from "@/lib/RowCard";
 import SortableGrid from "@/lib/SortableGrid";
 
+interface Risposta {
+  courses: Course[];
+  failed: string[];
+}
+
 export default function CorsiPage() {
   const router = useRouter();
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [failed, setFailed] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    getJSON<{ courses: Course[]; failed: string[] }>("/api/elly/courses?withStatus=1")
-      .then((r) => {
-        setCourses(r.courses);
-        setFailed(r.failed ?? []);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setLoading(false));
-  }, []);
+  const corsiQ = useCached<Risposta>(
+    "/api/elly/courses?withStatus=1",
+    DURATA.corsi,
+    (r) => r.failed.length > 0,
+  );
+  const courses = corsiQ.data?.courses ?? [];
+  const failed = corsiQ.data?.failed ?? [];
+  const error = corsiQ.data ? null : (corsiQ.error?.message ?? null);
+  const loading = !corsiQ.data && !error;
 
   if (loading)
     return <Spin size="large" style={{ display: "block", marginTop: 80 }} />;
@@ -44,7 +44,10 @@ export default function CorsiPage() {
 
   return (
     <div>
-      <Typography.Title level={3}>Corsi su Elly</Typography.Title>
+      <div className="u-title-row">
+        <Typography.Title level={3}>Corsi su Elly</Typography.Title>
+        <Aggiornato fonti={[corsiQ]} />
+      </div>
       {failed.length > 0 && (
         <Alert
           type="warning"

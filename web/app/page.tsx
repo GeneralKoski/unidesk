@@ -45,7 +45,8 @@ import type {
   RigaLibretto,
   TrattoCarriera,
 } from "@unidesk/core";
-import { getJSON } from "@/lib/api";
+import Aggiornato from "@/lib/Aggiornato";
+import { DURATA, useCached } from "@/lib/cache";
 import Chip, { StatoChip } from "@/lib/Chip";
 
 const VISTE = [
@@ -73,16 +74,31 @@ const VOTI = [...Array.from({ length: 13 }, (_, i) => String(18 + i)), "30L", "I
 export default function CarrieraPage() {
   const screens = useBreakpoint();
   const isMobile = !screens.lg;
-  const [carriere, setCarriere] = useState<TrattoCarriera[]>([]);
-  const [matId, setMatId] = useState<number | null>(null);
-  const [libretto, setLibretto] = useState<Libretto | null>(null);
-  const [daSostenere, setDaSostenere] = useState<RigaDaSostenere[] | null>(
-    null,
+  const carriereQ = useCached<TrattoCarriera[]>("/api/esse3/carriere", DURATA.carriere);
+  const carriere = carriereQ.data ?? [];
+  // Di default la carriera attiva (staStuCod "A"), altrimenti la prima.
+  const [scelta, setMatId] = useState<number | null>(null);
+  const matId =
+    scelta ?? (carriere.find((t) => t.staStuCod === "A") ?? carriere[0])?.matId ?? null;
+
+  const librettoQ = useCached<Libretto>(
+    matId === null ? null : `/api/esse3/libretto?matId=${matId}`,
+    DURATA.esami,
   );
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [librettoLoading, setLibrettoLoading] = useState(false);
-  const [dsLoading, setDsLoading] = useState(false);
+  // Arricchimento prenotazioni: best-effort, non blocca il resto.
+  const daSostenereQ = useCached<RigaDaSostenere[]>(
+    matId === null ? null : `/api/esse3/da-sostenere?matId=${matId}`,
+    DURATA.esami,
+  );
+  const libretto = librettoQ.data;
+  const daSostenere = daSostenereQ.data;
+  const librettoLoading = !libretto && librettoQ.loading;
+  const dsLoading = !daSostenere && daSostenereQ.loading;
+  const loading = !carriereQ.data && carriereQ.loading;
+  const error =
+    (!carriereQ.data && carriereQ.error?.message) ||
+    (!libretto && librettoQ.error?.message) ||
+    null;
 
   // Stati per la visualizzazione dello storico
   const [viewMode, setViewMode] = useState<"dashboard" | "storia" | "simulatore">("dashboard");
@@ -97,41 +113,8 @@ export default function CarrieraPage() {
   const [newExamName, setNewExamName] = useState<string | null>(null);
   const [newExamGrade, setNewExamGrade] = useState<string | null>(null);
 
-  // Carica le carriere una volta e seleziona di default quella attiva
-  // (staStuCod "A"); se nessuna è attiva, ripiega sulla prima.
+  // Cambiando carriera, storico e simulatore ripartono da zero.
   useEffect(() => {
-    getJSON<TrattoCarriera[]>("/api/esse3/carriere")
-      .then((c) => {
-        setCarriere(c);
-        const attiva = c.find((t) => t.staStuCod === "A") ?? c[0];
-        setMatId(attiva?.matId ?? null);
-      })
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
-      .finally(() => setLoading(false));
-  }, []);
-
-  // Ricarica libretto e stato prenotazioni a ogni cambio di carriera.
-  useEffect(() => {
-    if (matId == null) return;
-    setLibrettoLoading(true);
-    getJSON<Libretto>(`/api/esse3/libretto?matId=${matId}`)
-      .then(setLibretto)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
-      .finally(() => setLibrettoLoading(false));
-
-    // Arricchimento prenotazioni: best-effort, non blocca il resto.
-    setDsLoading(true);
-    setDaSostenere(null);
-    getJSON<RigaDaSostenere[]>(`/api/esse3/da-sostenere?matId=${matId}`)
-      .then(setDaSostenere)
-      .catch(() => setDaSostenere(null))
-      .finally(() => setDsLoading(false));
-
-    // Reset dello storico e simulatore
     setSelectedHistoryIndex(null);
     setViewMode("dashboard");
     setMockExams([]);
@@ -796,6 +779,10 @@ export default function CarrieraPage() {
           </div>
         </div>
       </section>
+
+      <div className="u-home-refresh no-print">
+        <Aggiornato fonti={[librettoQ, daSostenereQ]} />
+      </div>
 
       {viewMode === "simulatore" ? (
         <div className="u-sim">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, Empty, Spin, Typography } from "antd";
@@ -11,7 +11,8 @@ import {
   RightOutlined,
 } from "@ant-design/icons";
 import type { Module, Section } from "@unidesk/core";
-import { getJSON } from "@/lib/api";
+import Aggiornato from "@/lib/Aggiornato";
+import { DURATA, useCached } from "@/lib/cache";
 import Chip from "@/lib/Chip";
 import { MaterialeRiga, tipoAttivita, tipoFile } from "@/lib/Materiale";
 
@@ -34,31 +35,19 @@ function linkProps() {
 
 function FolderItem({ m, base }: { m: Module; base: string }) {
   const [open, setOpen] = useState(false);
-  const [files, setFiles] = useState<{ name: string; url: string }[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const toggle = async () => {
-    setOpen((o) => !o);
-    if (files || !m.url) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setFiles(
-        await getJSON(
-          `/api/elly/folder?url=${encodeURIComponent(m.url)}&base=${encodeURIComponent(base)}`,
-        ),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const filesQ = useCached<{ name: string; url: string }[]>(
+    open && m.url
+      ? `/api/elly/folder?url=${encodeURIComponent(m.url)}&base=${encodeURIComponent(base)}`
+      : null,
+    DURATA.materiali,
+  );
+  const files = filesQ.data;
+  const loading = !files && filesQ.loading;
+  const error = files ? null : filesQ.error?.message;
 
   return (
     <div className="u-folder">
-      <button type="button" className="u-exam" aria-expanded={open} onClick={toggle}>
+      <button type="button" className="u-exam" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <MaterialeRiga
           nome={m.name}
           tipo={tipoAttivita("folder")}
@@ -110,15 +99,12 @@ export default function CorsoDettaglioPage() {
   const params = useSearchParams();
   const nome = params.get("n") ?? "Corso";
   const base = params.get("base") ?? "";
-  const [sections, setSections] = useState<Section[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const q = base ? `&base=${encodeURIComponent(base)}` : "";
-    getJSON<Section[]>(`/api/elly/contents?courseid=${id}${q}`)
-      .then(setSections)
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-  }, [id, base]);
+  const sectionsQ = useCached<Section[]>(
+    `/api/elly/contents?courseid=${id}${base ? `&base=${encodeURIComponent(base)}` : ""}`,
+    DURATA.materiali,
+  );
+  const sections = sectionsQ.data;
+  const error = sections ? null : sectionsQ.error?.message;
 
   return (
     <div>
@@ -127,9 +113,10 @@ export default function CorsoDettaglioPage() {
           Corsi
         </Button>
       </Link>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
-        {nome}
-      </Typography.Title>
+      <div className="u-title-row">
+        <Typography.Title level={3}>{nome}</Typography.Title>
+        <Aggiornato fonti={[sectionsQ]} />
+      </div>
 
       {error && <Alert type="error" showIcon message={error} />}
       {!error && !sections && <Spin />}

@@ -12,6 +12,7 @@ import {
   ReadOutlined,
   UserOutlined,
 } from "@ant-design/icons";
+import { leggi, scrivi, svuota } from "@/lib/cache";
 import LoginForm from "./LoginForm";
 
 const { Content, Sider } = Layout;
@@ -49,7 +50,12 @@ const NAV_ITEMS = [
 
 const SIDER_WIDTH = 200;
 
-type Auth = "loading" | { user: string; matricola: string | null } | null;
+interface Utente {
+  user: string;
+  matricola: string | null;
+}
+
+type Auth = "loading" | Utente | null;
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -58,22 +64,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<Auth>("loading");
   const [accountOpen, setAccountOpen] = useState(false);
 
+  // Chi era già dentro rivede subito l'app; la sessione si verifica intanto.
   useEffect(() => {
+    const noto = leggi<Utente>("utente")?.data ?? null;
+    if (noto) setAuth(noto);
     fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((d) =>
-        setAuth(
-          d.authenticated
-            ? { user: d.user, matricola: d.matricola ?? null }
-            : null,
-        ),
-      )
-      .catch(() => setAuth(null));
+      .then((d) => {
+        if (!d.authenticated) {
+          svuota();
+          setAuth(null);
+          return;
+        }
+        const utente: Utente = { user: d.user, matricola: d.matricola ?? null };
+        if (noto?.user !== utente.user) svuota();
+        scrivi("utente", utente);
+        setAuth(utente);
+      })
+      .catch(() => {
+        if (!noto) setAuth(null);
+      });
   }, []);
 
   // Sessione scaduta (401 da una API): torna al login.
   useEffect(() => {
-    const onUnauthorized = () => setAuth(null);
+    const onUnauthorized = () => {
+      svuota();
+      setAuth(null);
+    };
     window.addEventListener("unidesk:unauthorized", onUnauthorized);
     return () => window.removeEventListener("unidesk:unauthorized", onUnauthorized);
   }, []);
@@ -81,6 +99,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAccountOpen(false);
+    svuota();
     setAuth(null);
   };
 
@@ -115,7 +134,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
   if (auth === null) {
-    return <LoginForm onSuccess={(data) => setAuth(data)} />;
+    return (
+      <LoginForm
+        onSuccess={(data) => {
+          svuota();
+          scrivi("utente", data);
+          setAuth(data);
+        }}
+      />
+    );
   }
 
   const account = (
@@ -159,7 +186,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         }}
       >
         <Content className="u-content" style={{ margin: isMobile ? undefined : 24 }}>
-          <App>{children}</App>
+          <App key={auth.user}>{children}</App>
         </Content>
       </Layout>
 

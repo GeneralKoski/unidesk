@@ -448,6 +448,35 @@ button.u-exam {
   border-top: 1px solid #edf0f5;
 }
 
+.u-refresh {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #56647a;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.u-refresh:hover:not(:disabled) {
+  color: #005eb8;
+}
+
+.u-refresh:disabled {
+  cursor: default;
+}
+
+.u-home-refresh {
+  display: flex;
+  justify-content: flex-end;
+  margin: -16px 0 8px;
+}
+
 .u-sider {
   display: flex;
   flex-direction: column;
@@ -692,6 +721,11 @@ button.u-exam {
 
   .u-nav-item[aria-current="page"] {
     color: #005eb8;
+  }
+
+  .u-title-row {
+    flex-wrap: wrap;
+    gap: 4px 12px;
   }
 
   .u-home-head {

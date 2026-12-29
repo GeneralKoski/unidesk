@@ -15,7 +15,9 @@ import {
 } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import type { AppelloConStato } from "@unidesk/core";
-import { notifyUnauthorized } from "@/lib/api";
+import Aggiornato from "@/lib/Aggiornato";
+import { ApiError, notifyUnauthorized } from "@/lib/api";
+import { DURATA, svuota, useCached } from "@/lib/cache";
 import Chip from "@/lib/Chip";
 
 const fmt = (d: string | undefined) => (d ? d.slice(0, 10) : "-");
@@ -52,32 +54,14 @@ export default function EsameDettaglioPage() {
   const nome = sp.get("n") ?? "Esame";
 
   const { message, modal } = App.useApp();
-  const [appelli, setAppelli] = useState<AppelloConStato[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [esse3Url, setEsse3Url] = useState<string | null>(null);
+  const appelliQ = useCached<AppelloConStato[]>(
+    `/api/esse3/appelli?matId=${matId}&cdsId=${cdsId}&adId=${adId}`,
+    DURATA.appelli,
+  );
+  const appelli = appelliQ.data;
+  const error = appelli ? null : (appelliQ.error?.message ?? null);
+  const esse3Url = appelliQ.error instanceof ApiError ? appelliQ.error.esse3Url : null;
   const [busy, setBusy] = useState<number | null>(null);
-
-  const load = () => {
-    setError(null);
-    setEsse3Url(null);
-    fetch(`/api/esse3/appelli?matId=${matId}&cdsId=${cdsId}&adId=${adId}`)
-      .then(async (res) => {
-        if (res.status === 401) {
-          notifyUnauthorized();
-          throw new Error("Sessione scaduta");
-        }
-        const data = await res.json();
-        if (!res.ok) {
-          setEsse3Url(data.esse3Url ?? null);
-          throw new Error(data.error ?? `HTTP ${res.status}`);
-        }
-        return data as AppelloConStato[];
-      })
-      .then(setAppelli)
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-  };
-
-  useEffect(load, [matId, cdsId, adId]);
 
   const act = async (a: AppelloConStato, kind: "prenota" | "disiscrivi") => {
     setBusy(a.appId);
@@ -115,7 +99,11 @@ export default function EsameDettaglioPage() {
       message.success(
         kind === "prenota" ? "Prenotazione effettuata" : "Disiscrizione effettuata",
       );
-      load();
+      // Lo stato delle prenotazioni è cambiato: le copie di Home ed Esami non
+      // valgono più.
+      svuota("/api/esse3/da-sostenere");
+      svuota("/api/esse3/libretto");
+      await appelliQ.aggiorna();
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -172,9 +160,10 @@ export default function EsameDettaglioPage() {
           Esami
         </Button>
       </Link>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
-        {nome}
-      </Typography.Title>
+      <div className="u-title-row">
+        <Typography.Title level={3}>{nome}</Typography.Title>
+        <Aggiornato fonti={[appelliQ]} />
+      </div>
 
       {error &&
         (esse3Url ? (

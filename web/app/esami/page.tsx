@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { Alert, Button, Drawer, Empty, Grid, Space, Spin, Switch, Typography } from "antd";
 import { SettingOutlined } from "@ant-design/icons";
 import type { RigaDaSostenere, TrattoCarriera } from "@unidesk/core";
-import { getJSON } from "@/lib/api";
+import Aggiornato from "@/lib/Aggiornato";
+import { DURATA, useCached } from "@/lib/cache";
 import { StatoChip } from "@/lib/Chip";
 import RowCard from "@/lib/RowCard";
 import SortableGrid from "@/lib/SortableGrid";
@@ -25,10 +26,14 @@ function readHidden(): string[] {
 export default function EsamiPage() {
   const router = useRouter();
   const isMobile = !Grid.useBreakpoint().lg;
-  const [matId, setMatId] = useState<number | null>(null);
-  const [righe, setRighe] = useState<RigaDaSostenere[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const carriereQ = useCached<TrattoCarriera[]>("/api/esse3/carriere", DURATA.carriere);
+  const carriere = carriereQ.data ?? [];
+  const matId = (carriere.find((t) => t.staStuCod === "A") ?? carriere[0])?.matId ?? null;
+  const righeQ = useCached<RigaDaSostenere[]>(
+    matId === null ? null : `/api/esse3/da-sostenere?matId=${matId}`,
+    DURATA.esami,
+  );
+  const righe = righeQ.data ?? [];
   const [hidden, setHidden] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -44,23 +49,12 @@ export default function EsamiPage() {
     } catch {}
   };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const carriere = await getJSON<TrattoCarriera[]>("/api/esse3/carriere");
-        const attiva = carriere.find((t) => t.staStuCod === "A") ?? carriere[0];
-        if (!attiva) throw new Error("Nessuna carriera trovata");
-        setMatId(attiva.matId);
-        setRighe(
-          await getJSON<RigaDaSostenere[]>(`/api/esse3/da-sostenere?matId=${attiva.matId}`),
-        );
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  const error = !righeQ.data
+    ? (carriereQ.error?.message ??
+      righeQ.error?.message ??
+      (carriereQ.data && matId === null ? "Nessuna carriera trovata" : null))
+    : null;
+  const loading = !righeQ.data && !error;
 
   if (loading)
     return <Spin size="large" style={{ display: "block", marginTop: 80 }} />;
@@ -71,7 +65,7 @@ export default function EsamiPage() {
         type="error"
         showIcon
         message="Impossibile leggere Esse3"
-        description={`${error}. Controlla le credenziali ESSE3_* nel file .env.`}
+        description={`${error}. Prova a ricaricare la pagina o a rifare il login.`}
       />
     );
   }
@@ -84,15 +78,18 @@ export default function EsamiPage() {
     <div>
       <div className="u-title-row">
         <Typography.Title level={3}>Esami da sostenere</Typography.Title>
-        {righe.length > 0 && (
-          <Button
-            icon={<SettingOutlined />}
-            aria-label="Impostazioni esami"
-            onClick={() => setSettingsOpen(true)}
-          >
-            {!isMobile && "Impostazioni"}
-          </Button>
-        )}
+        <Space size={8}>
+          <Aggiornato fonti={[righeQ]} />
+          {righe.length > 0 && (
+            <Button
+              icon={<SettingOutlined />}
+              aria-label="Impostazioni esami"
+              onClick={() => setSettingsOpen(true)}
+            >
+              {!isMobile && "Impostazioni"}
+            </Button>
+          )}
+        </Space>
       </div>
 
       {visibili.length === 0 && (
